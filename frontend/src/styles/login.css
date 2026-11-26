@@ -1,4 +1,10 @@
 /*
+ * 보드(02)의 굵은 고딕을 그대로 내도록 Pretendard 가변 글꼴을 받습니다(jsDelivr, 버전 고정). 받지 못하면 시스템 글꼴로 보입니다.
+ * 맛다공 화면(frontend/src/theme/fonts.css)과 같은 CDN입니다.
+ */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+
+/*
  * 색·반경은 이 블록에서만 정의하고 아래 규칙은 var()만 씁니다.
  * 이름과 값은 맛다공 기본 테마(dagong-matdagong/frontend/src/theme/themes/default.css)와 같게 맞춥니다.
  * 맛다공 테마 값이 바뀌면 여기도 같은 이름의 값을 바꿉니다.
@@ -25,7 +31,14 @@
   --kakao-bg: #fee500;
   --kakao-ink: #191600;
   --naver-bg: #03c75a;
-  --font-body: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  /* 로그인 카드의 따뜻한 흰 바탕(보드 02-02: 위는 거의 흰색, 아래 음식 사진 쪽으로 옅은 크림색) */
+  --warm-top: #fffdfb;
+  --warm-bottom: #fbf3ec;
+  /* 위 오른쪽 코랄 고리 색(보드 02-02, brand-50보다 한 단계 진함) */
+  --ring: #fde8ec;
+  --font-body:
+    "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", "Noto Sans KR",
+    sans-serif;
   --radius-control: 16px;
 
   font-family: var(--font-body);
@@ -73,7 +86,7 @@ button:focus-visible {
   flex-direction: column;
   overflow: hidden;
   border-radius: 44px;
-  background: var(--neutral-0);
+  background: linear-gradient(180deg, var(--warm-top) 0%, var(--warm-top) 45%, var(--warm-bottom) 100%);
   box-shadow:
     0 1px 0 var(--neutral-150),
     0 24px 48px color-mix(in srgb, var(--shadow-color) 10%, transparent);
@@ -83,17 +96,27 @@ button:focus-visible {
 /* ── 다공 계정 로그인(보드 02-02): 위 오른쪽 옅은 코랄 고리, D 로고·제목·설명, 소셜 버튼, 아래 음식 사진 ── */
 .login-card.is-login::before {
   position: absolute;
-  top: -110px;
-  right: -110px;
-  width: 260px;
-  height: 260px;
-  border: 34px solid var(--brand-50);
+  /*
+   * 보드 02-02: 중심이 카드 오른쪽 위 바깥(오른쪽 12px, 위 87px)에 있는 큰 고리(바깥 지름 344px, 두께 55px)의
+   * 왼쪽 아래 부분만 카드 안에 비칩니다. 또렷한 동그라미가 아니라 아래로 갈수록 조금 진해지고 위쪽은 거의 사라지는 옅은 호입니다.
+   */
+  /* 호의 아래 끝이 로고 글자 아래쯤에서 카드 오른쪽 변과 만나게 합니다. */
+  top: -259px;
+  right: -184px;
+  width: 344px;
+  height: 344px;
+  border: 55px solid var(--ring);
+  filter: blur(1px);
+  -webkit-mask-image: linear-gradient(180deg, transparent 52%, rgb(0 0 0 / 55%) 70%, #000 92%);
+  mask-image: linear-gradient(180deg, transparent 52%, rgb(0 0 0 / 55%) 70%, #000 92%);
   border-radius: 50%;
   content: "";
 }
 
 .dagong-intro {
   position: relative;
+  /* 카드가 보드보다 길면 남는 높이를 로고 위와 사진 위(.login-food)에 반씩 나눕니다. */
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -119,14 +142,15 @@ button:focus-visible {
 
 .dagong-intro p {
   margin: 16px 0 0;
-  color: var(--neutral-700);
+  color: var(--neutral-800);
   font-size: 16px;
+  font-weight: 500;
   line-height: 1.7;
 }
 
 .login-content {
   position: relative;
-  padding: 36px 20px 0;
+  padding: 36px 20px 22px;
 }
 
 .social-buttons {
@@ -178,15 +202,16 @@ button:focus-visible {
 }
 
 /* 아래쪽을 채우는 음식 사진. 위 가장자리는 흰 화면으로 부드럽게 녹아듭니다. */
+/* 보드처럼 가로 2 : 세로 1 사진을 카드 맨 아래에 붙이고, 남는 높이는 버튼과 사진 사이에 둡니다(사진을 키워 자르지 않음). */
 .login-food {
   display: block;
   width: 100%;
-  min-height: 180px;
-  flex: 1;
-  margin-top: 22px;
+  flex: none;
+  aspect-ratio: 2 / 1;
+  margin-top: auto;
   object-fit: cover;
-  -webkit-mask: linear-gradient(180deg, transparent, #000 18%);
-  mask: linear-gradient(180deg, transparent, #000 18%);
+  -webkit-mask: linear-gradient(180deg, transparent, #000 22%);
+  mask: linear-gradient(180deg, transparent, #000 22%);
 }
 
 /* 다른 기기 로그인으로 로그아웃됐다는 한 줄 안내 */

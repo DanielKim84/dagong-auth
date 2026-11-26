@@ -8,7 +8,8 @@ import SocialLoginButton, { type SocialProvider } from "../components/SocialLogi
 type Toast = { title: string; message: string };
 // 연동된 카카오·네이버만 보여 줍니다. Apple은 아이폰 앱을 출시할 때 iOS에서만 보이게 붙일 예정입니다.
 const SOCIAL_PROVIDERS: SocialProvider[] = ["kakao", "naver"];
-const FOOD_PHOTO_URL = `${import.meta.env.BASE_URL}assets/login-food.jpg`;
+// 보드 02-02의 비스듬한 비빔밥 사진(반찬이 뒤에 보이는 구도)입니다. 사진을 바꾸면 브라우저가 옛 사진을 쓰지 않도록 파일 이름도 바꿉니다.
+const FOOD_PHOTO_URL = `${import.meta.env.BASE_URL}assets/login-bibimbap.jpg`;
 
 function initialToast(): Toast | null {
   const parameters = new URL(window.location.href).searchParams;
