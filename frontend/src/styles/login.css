@@ -50,6 +50,11 @@
 
 * {
   box-sizing: border-box;
+  /* 앱처럼 스크롤 막대를 그리지 않습니다(스크롤은 그대로). 맛다공 화면(frontend/src/styles/app.css)과 같은 규칙입니다. */
+  scrollbar-width: none;
+}
+*::-webkit-scrollbar {
+  display: none;
 }
 
 body {
