@@ -20,6 +20,8 @@
   --neutral-700: #3d4652;
   --neutral-800: #20252b;
   --brand-50: #fff1f4;
+  /* 오류 "!" 원(보드 02-03, 맛다공 앱 접속 오류 화면과 같은 색) */
+  --brand-100: #ffe3e9;
   --brand-400: #fc6b8b;
   --brand-500: #ef365b;
   --brand-600: #d9234c;
@@ -303,7 +305,7 @@ button:focus-visible {
   place-items: center;
   margin-bottom: 40px;
   border-radius: 50%;
-  background: var(--brand-50);
+  background: var(--brand-100);
   color: var(--brand-500);
   font-size: 62px;
   font-weight: 900;
@@ -316,14 +318,15 @@ button:focus-visible {
   margin-top: 28px;
 }
 
+/* 맛다공 앱 기본 버튼(56px · 17px)과 같은 크기입니다. */
 .auth-button {
-  min-height: 54px;
+  min-height: 56px;
   border: 1px solid var(--neutral-200);
   border-radius: var(--radius-control);
   background: var(--neutral-0);
   cursor: pointer;
   color: var(--neutral-800);
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
 }
 

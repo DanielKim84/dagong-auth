@@ -38,14 +38,13 @@ dagong-auth/
 │  │  ├─ brand/        다공 공통 브랜드 D: 로고·심볼·아이콘·가이드
 │  │  └─ matdagong-*   현재 로그인 화면에서 사용하는 맛다공 이미지
 │  └─ package.json
-├─ assets/             이전 맛다공용 Kakao Developers 업로드 이미지
 ├─ .run/               공유 IntelliJ 실행 구성
 ├─ build.gradle        루트 집계
 ├─ settings.gradle
 └─ gradlew.bat
 ```
 
-frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에 있습니다. 공통 다공 앱에 등록할 아이콘은 `frontend/public/assets/brand/app-icon-upload.png`를 사용합니다. 기존 `assets/kakao-developers-app-icon.png`는 이전 맛다공 이미지이므로 다공 D안의 기준 파일로 사용하지 않습니다.
+frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에 있습니다. 공통 다공 앱에 등록할 아이콘은 `frontend/public/assets/brand/app-icon-upload.png`를 사용합니다.
 
 ## 다공 공통 브랜드
 
@@ -58,7 +57,7 @@ frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에
 
 기준 색상은 차콜 `#20252B`, 코랄 `#EF365B`, 흰색 `#FFFFFF`입니다. 로고 주변 여백·배경별 사용·업로드 절차는 상세 가이드에서 관리합니다. 임시 다운로드 경로나 다른 저장소에 있는 복사본을 원본으로 참조하지 않습니다.
 
-2026-11-24 로그인 화면을 맛다공 UI 보드 02(02-02~02-04)에 맞춰 바꿨습니다. 로그인 화면 위쪽은 D안 가로 로고(`brand/brand-logo.png`)이고, 로그인 오류·다른 기기 확인 화면은 맛다공 세로 로고(`assets/matdagong-symbol.png`, 맛다공 앱 아이콘 복사본)를 씁니다. 아래 음식 사진 `assets/login-bibimbap.jpg`는 보드 02-02에서 잘라 쓴 시안용 생성 이미지이며 출시 전에 확정 사진으로 바꿉니다. 외부 Kakao Developers·네이버 개발자 콘솔 등록은 아직 하지 않았습니다. 이 적용 상태가 바뀌면 이 절과 상세 가이드를 함께 갱신합니다.
+2026-11-24 로그인 화면을 맛다공 UI 보드 02(02-02~02-04)에 맞춰 바꿨습니다. 로그인 화면 위쪽은 D안 가로 로고(`brand/brand-logo.png`)이고, 로그인 오류·다른 기기 확인 화면은 맛다공 세로 로고(`assets/matdagong-symbol.png`, 맛다공 투명 입체 심볼 `brand-symbol-3d.png` 복사본)를 씁니다. 아래 음식 사진 `assets/login-bibimbap.jpg`는 보드 02-02에서 잘라 쓴 시안용 생성 이미지이며 출시 전에 확정 사진으로 바꿉니다. 외부 Kakao Developers·네이버 개발자 콘솔 등록은 아직 하지 않았습니다. 이 적용 상태가 바뀌면 이 절과 상세 가이드를 함께 갱신합니다.
 
 ## 처음 실행
 
