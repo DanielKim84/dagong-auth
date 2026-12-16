@@ -78,14 +78,14 @@ frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에
    keytool -genkeypair -alias dagong-auth-signing -keyalg RSA -keysize 2048 -storetype PKCS12 -keystore "$env:USERPROFILE\.dagong-auth\auth-signing.p12" -storepass $keyPassword -keypass $keyPassword -dname "CN=Dagong Auth Development" -validity 3650
    ```
 
-   최초 실행 시 Flyway가 V1부터 현재 버전까지 스키마를 순서대로 적용합니다.
+   최초 실행 시 Flyway가 최초 구조(V1)와 그 뒤 버전을 순서대로 적용합니다.
 4. Gradle 창에서 backend → Tasks → application → bootRun을 실행합니다.
    터미널에서는 루트에서 .\gradlew.bat :backend:bootRun 을 실행합니다. 인증 API는 4840 포트에서 시작합니다.
 5. React 화면 개발 서버를 실행한 뒤 http://localhost:5840/login 에 접속합니다.
 
 processResources가 React 빌드를 자동 실행하고 결과를 backend/build/resources/main/static/auth에 포함합니다. IntelliJ Java 클래스 직접 실행보다 Gradle bootRun을 권장합니다. 직접 실행 시에는 먼저 :backend:classes를 실행하고 backend 모듈 classpath를 사용하세요.
 
-백엔드 테스트는 내장 PostgreSQL을 내려받아 실행하므로 Docker나 공유 DB가 필요 없습니다. React 빌드를 건너뛰려면 루트에서 `.\gradlew.bat :backend:test -x buildFrontend`를 실행합니다.
+백엔드 테스트는 루트 `.env`에 `DB_URL`이 있으면 같은 Neon 서버의 테스트 전용 DB `dagong_auth_test`(스키마 `test_auth`)를 씁니다(2026-12-16). 회사 PC는 관리자 권한 때문에 내장 PostgreSQL이 뜨지 않아서입니다. 개발 DB(`dagong_auth_dev`)는 건드리지 않습니다. `.env`가 없거나 `-PembeddedDb`를 붙이면 내장 PostgreSQL을 내려받아 실행하므로 Docker나 공유 DB가 필요 없습니다. React 빌드를 건너뛰려면 루트에서 `.\gradlew.bat :backend:test -x buildFrontend`를 실행합니다.
 
 ## 화면 개발
 
@@ -144,7 +144,7 @@ DB_PASSWORD=<Neon에서 받은 앱 계정 비밀번호>
 
 각 PC의 비밀 값은 해당 PC에서 직접 설정합니다. 회사 PC의 `.env`나 Neon 자격 증명 다운로드 파일을 Git에 추가하거나 채팅에 붙여 넣지 않습니다. PC마다 DB 계정을 따로 만들지 않습니다(테이블 소유자가 달라지면 Flyway 마이그레이션이 실패). `.env` 작성 방법은 위 통합 안내를 참고합니다.
 
-기존 원격 DB에 연결하면 Flyway가 적용을 마친 버전은 건너뜁니다. 초기 스키마 재정의는 V2에 기록돼 있으며, 이후 정리는 데이터를 보존하는 별도 마이그레이션으로 적용합니다. Neon 연결 문자열은 TLS를 요구하며, 개발용 테스트 데이터만 저장합니다.
+기존 원격 DB에 연결하면 Flyway가 적용을 마친 버전은 건너뜁니다. 2026-12-16 운영 전에 그동안의 마이그레이션을 최초 구조 하나(`V1__initial_auth_schema.sql`)로 합쳐 버전 번호를 1부터 다시 시작했습니다. 이후 작은 변경은 `V1_1`, `V1_2`…, 큰 변경은 `V2`로 올리며, 데이터를 보존하는 새 파일로 추가합니다. Neon 연결 문자열은 TLS를 요구하며, 개발용 테스트 데이터만 저장합니다.
 
 ## 계정 데이터
 

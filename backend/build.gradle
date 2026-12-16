@@ -48,6 +48,25 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // DB 테스트는 보통 embedded PostgreSQL을 띄웁니다. 회사 PC는 그룹 정책 때문에 그게 뜨지 않아, 루트 .env에 개발 DB 접속 정보가
+    // 있으면 같은 Neon 서버의 테스트 전용 DB(dagong_auth_test)를 쓰게 합니다(TestDatabase, 2026-12-16, 맛다공 matdagong_test와 같은 방식).
+    // -PembeddedDb를 주면 embedded로 돌립니다.
+    def envFile = rootProject.file('.env')
+    if (envFile.exists() && !project.hasProperty('embeddedDb')) {
+        def values = [:]
+        envFile.eachLine { line ->
+            def eq = line.indexOf('=')
+            if (eq > 0 && !line.startsWith('#')) values[line.substring(0, eq).trim()] = line.substring(eq + 1).trim()
+        }
+        def devUrl = values['DB_URL']
+        def testUrl = devUrl?.replaceFirst('(jdbc:postgresql://[^/]+/)[^?]+', '\$1dagong_auth_test')
+        // 바꾼 주소가 테스트 DB가 아니면(형식이 달라 그대로면) 개발 DB를 지우지 않도록 넣지 않습니다.
+        if (testUrl && testUrl != devUrl && testUrl.contains('/dagong_auth_test')) {
+            environment 'TEST_DB_URL', testUrl
+            environment 'TEST_DB_USERNAME', values['DB_USERNAME']
+            environment 'TEST_DB_PASSWORD', values['DB_PASSWORD']
+        }
+    }
 }
 
 def frontendDirectory = rootProject.file('frontend')
