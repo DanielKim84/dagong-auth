@@ -46,19 +46,15 @@ class MatdagongMembershipServiceIntegrationTest {
     @Test
     void 가입_전에는_미가입이고_가입하면_닉네임과_이메일이_저장된다() {
         MembershipStatus before = service.status(ACCOUNT);
-        assertThat(before.status()).isNull();
         assertThat(before.registered()).isFalse();
 
-        assertThat(service.join(ACCOUNT, new JoinRequest("  새맛객 ", " taster@example.com "))
-                        .joined())
-                .isTrue();
-        // 중복 제출도 성공으로 봅니다.
-        assertThat(service.join(ACCOUNT, new JoinRequest("새맛객", null)).joined()).isTrue();
+        service.join(ACCOUNT, new JoinRequest("  새맛객 ", " taster@example.com "));
+        // 중복 제출도 성공으로 봅니다(예외 없음).
+        service.join(ACCOUNT, new JoinRequest("새맛객", null));
 
         MembershipStatus after = service.status(ACCOUNT);
         assertThat(after.displayName()).isEqualTo("새맛객");
         assertThat(after.email()).isNull();
-        assertThat(after.status()).isEqualTo(ServiceStatus.ACTIVE);
         assertThat(after.registered()).isTrue();
     }
 
@@ -102,7 +98,7 @@ class MatdagongMembershipServiceIntegrationTest {
 
         service.join(ACCOUNT, new JoinRequest("돌아온맛객", null));
 
-        assertThat(service.status(ACCOUNT).status()).isEqualTo(ServiceStatus.ACTIVE);
+        assertThat(service.status(ACCOUNT).registered()).isTrue();
     }
 
     @Test
@@ -114,7 +110,7 @@ class MatdagongMembershipServiceIntegrationTest {
         service.cancel(ACCOUNT);
 
         MembershipStatus cancelled = service.status(ACCOUNT);
-        assertThat(cancelled.status()).isEqualTo(ServiceStatus.WITHDRAWN);
+        assertThat(serviceStatus(ACCOUNT)).isEqualTo(ServiceStatus.WITHDRAWN.name());
         assertThat(cancelled.registered()).isFalse();
         assertThat(database.jdbc()
                         .queryForObject(
@@ -151,7 +147,8 @@ class MatdagongMembershipServiceIntegrationTest {
     @Test
     void 가입_이력이_없어도_취소는_성공하고_맛다공_차단은_취소로_풀리지_않는다() {
         service.cancel(ACCOUNT);
-        assertThat(service.status(ACCOUNT).status()).isNull();
+        assertThat(service.status(ACCOUNT).registered()).isFalse();
+        assertThat(serviceStatus(ACCOUNT)).isNull();
 
         insertService(ACCOUNT, ServiceStatus.BLOCKED);
         assertForbidden(() -> service.cancel(ACCOUNT), "맛다공 이용이 제한된 계정입니다.");
@@ -235,5 +232,18 @@ class MatdagongMembershipServiceIntegrationTest {
                         id,
                         registeredClientId,
                         accountId.toString());
+    }
+
+    /** 맛다공 서비스 상태(svc_st)를 DB에서 읽습니다. 가입 이력이 없으면 null입니다(응답에는 상태를 넣지 않음). */
+    private String serviceStatus(UUID accountId) {
+        return database
+                .jdbc()
+                .queryForList(
+                        "SELECT svc_st FROM account_services WHERE user_id = ? AND svc_cd = 'MATDAGONG'",
+                        String.class,
+                        accountId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 }

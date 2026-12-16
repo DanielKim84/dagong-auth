@@ -1,7 +1,6 @@
 package com.dagong.auth.account;
 
 import com.dagong.auth.account.MembershipModels.JoinRequest;
-import com.dagong.auth.account.MembershipModels.JoinResult;
 import com.dagong.auth.account.MembershipModels.MembershipStatus;
 import jakarta.validation.Valid;
 import java.util.UUID;
@@ -35,9 +34,11 @@ public class MatdagongMembershipController {
         return membershipService.status(accountId(jwt));
     }
 
+    /** 맛다공 가입을 마칩니다. 이미 가입했어도 204로 답합니다(화면은 본문을 읽지 않음). */
     @PostMapping
-    public JoinResult join(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody JoinRequest request) {
-        return membershipService.join(accountId(jwt), request);
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void join(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody JoinRequest request) {
+        membershipService.join(accountId(jwt), request);
     }
 
     /** 맛다공 가입만 취소합니다. 공통 계정은 남으며, 이미 취소했어도 204로 답합니다. */

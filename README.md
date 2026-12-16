@@ -65,10 +65,11 @@ frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에
 
 1. IntelliJ에서 루트 build.gradle을 다시 불러옵니다. Java SDK는 21입니다.
 2. Node.js 24.22.1 이상(24 LTS 계열)을 설치하고 frontend 폴더에서 npm ci를 실행합니다. 사용할 버전은 `frontend/.nvmrc`에 기록합니다.
-3. 공통 개발 환경 안내의 공유 Neon DB를 사용하고 루트의 `.env`를 `.env.example`에서 복사해 DB 접속 정보, 고유한 서명 키 비밀번호, Kakao REST API 키와 Client Secret을 설정합니다. Kakao Developers에서 카카오 로그인을 켜고 아래 Redirect URI를 등록합니다. 그 비밀번호로 로컬 서명 키를 한 번 생성합니다.
+3. 공통 개발 환경 안내의 공유 Neon DB를 사용하고 루트의 `.env`를 `.env.example`에서 복사해 DB 접속 정보, 고유한 서명 키 비밀번호, 카카오 REST API 키·Client Secret, 네이버 Client ID·Secret을 설정합니다. Kakao Developers·네이버 개발자 센터에서 로그인을 켜고 아래 Redirect URI를 등록합니다. 그 비밀번호로 로컬 서명 키를 한 번 생성합니다.
 
    ```text
    http://localhost:5840/login/oauth2/code/kakao
+   http://localhost:5840/login/oauth2/code/naver
    ```
 
    ```powershell
@@ -118,8 +119,8 @@ Dockerfile도 이 JAR를 사용합니다. 로컬 화면 개발에는 Vite 서버
 - access token 수명 기본값은 30분(`PT30M`)입니다. 브라우저 공개 클라이언트에는 refresh token을 발급하지 않으므로, 개발 PC에서만 `.env`의 `AUTH_ACCESS_TOKEN_TTL`(ISO-8601, 예: `PT8H`)로 늘립니다.
 - access token에는 client_id를 audience로, `account_roles`의 활성 권한(ADMIN, SUPER_TASTER)을 `roles` 클레임으로 넣습니다.
 - 맛다공 가입 API는 RS256 서명·issuer·audience(맛다공 client_id)를 JwtDecoder에서 검증합니다. audience가 맞지 않거나 없는 토큰은 401입니다. 오류 응답은 ProblemDetail이며 `detail`에 한국어 문구를 담습니다.
-- 차단(BLOCKED)·탈퇴 처리 중(DELETION_PENDING)·탈퇴(DELETED) 계정은 Kakao 로그인, SSO 세션으로 받는 인가 코드, 토큰 발급, 맛다공 가입 API(`/api/v1/matdagong/membership`)에서 모두 거부합니다. 이미 발급된 access token은 만료 전까지 서명상 유효하므로, 이 서버의 API와 맛다공 서버의 로그인 확인(`/api/v1/matdagong/session`)이 계정 상태를 따로 확인합니다.
-- 맛다공 가입 취소(`DELETE /api/v1/matdagong/membership`, 맛다공 탈퇴의 마지막 단계)는 `account_services`의 맛다공 행을 `WITHDRAWN`으로 바꾸고, 이 계정이 맛다공 client로 받은 로그인 기록(`oauth2_authorization`)을 지웁니다. 공통 계정·카카오 연결·다른 서비스의 로그인 기록·동의 기록은 남기며, 다시 로그인하면 맛다공 가입부터 다시 합니다.
+- 차단(BLOCKED)·탈퇴 처리 중(DELETION_PENDING)·탈퇴(DELETED) 계정은 카카오·네이버 로그인, SSO 세션으로 받는 인가 코드, 토큰 발급, 맛다공 가입 API(`/api/v1/matdagong/membership`)에서 모두 거부합니다. 이미 발급된 access token은 만료 전까지 서명상 유효하므로, 이 서버의 API와 맛다공 서버의 로그인 확인(`/api/v1/matdagong/session`)이 계정 상태를 따로 확인합니다.
+- 맛다공 가입 취소(`DELETE /api/v1/matdagong/membership`, 맛다공 탈퇴의 마지막 단계)는 `account_services`의 맛다공 행을 `WITHDRAWN`으로 바꾸고, 이 계정이 맛다공 client로 받은 로그인 기록(`oauth2_authorization`)을 지웁니다. 공통 계정·소셜(카카오·네이버) 연결·다른 서비스의 로그인 기록·동의 기록은 남기며, 다시 로그인하면 맛다공 가입부터 다시 합니다.
 - 클라이언트·인가·동의 저장소는 PostgreSQL을 사용합니다. 개발용 RSA 서명 키는 사용자 홈의 PKCS12 파일에서 읽으므로 재시작 뒤에도 같은 키로 토큰을 검증할 수 있습니다.
 - 운영 배포에서는 `AUTH_KEYSTORE_PATH`와 `AUTH_KEYSTORE_PASSWORD`를 운영 비밀 관리 체계에 맞게 설정해야 합니다.
 

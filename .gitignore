@@ -1,7 +1,6 @@
 .gradle/
 .idea/
 *.iml
-.env
 **/.env
 **/.env.*
 !.env.example

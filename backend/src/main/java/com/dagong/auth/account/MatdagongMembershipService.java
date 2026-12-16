@@ -1,7 +1,6 @@
 package com.dagong.auth.account;
 
 import com.dagong.auth.account.MembershipModels.JoinRequest;
-import com.dagong.auth.account.MembershipModels.JoinResult;
 import com.dagong.auth.account.MembershipModels.MembershipStatus;
 import java.util.List;
 import java.util.UUID;
@@ -45,7 +44,8 @@ public class MatdagongMembershipService {
                 "UPDATE account_services SET last_access_dt = now() WHERE user_id = ? AND svc_cd = ?",
                 accountId,
                 SERVICE_CODE);
-        List<MembershipStatus> rows = jdbc.query(
+        // 서비스 상태는 차단 확인과 registered에만 쓰고 응답에는 넣지 않습니다(화면은 registered만 읽음).
+        List<AccountRow> rows = jdbc.query(
                 """
                 SELECT a.user_nm, a.email, s.svc_st
                 FROM accounts a
@@ -55,20 +55,16 @@ public class MatdagongMembershipService {
                 """,
                 (rs, row) -> {
                     String serviceStatus = rs.getString("svc_st");
-                    ServiceStatus status = serviceStatus == null ? null : ServiceStatus.valueOf(serviceStatus);
-                    return new MembershipStatus(
+                    return new AccountRow(
                             rs.getString("user_nm"),
                             rs.getString("email"),
-                            status,
-                            status == ServiceStatus.ACTIVE,
-                            List.of(),
-                            null);
+                            serviceStatus == null ? null : ServiceStatus.valueOf(serviceStatus));
                 },
                 SERVICE_CODE,
                 accountId);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "공통 계정을 찾을 수 없습니다.");
 
-        MembershipStatus current = rows.get(0);
+        AccountRow current = rows.get(0);
         if (current.status() == ServiceStatus.BLOCKED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, SERVICE_BLOCKED_MESSAGE);
         }
@@ -95,15 +91,17 @@ public class MatdagongMembershipService {
         return new MembershipStatus(
                 current.displayName(),
                 current.email(),
-                current.status(),
-                current.registered(),
+                current.status() == ServiceStatus.ACTIVE,
                 loginProviders,
                 profileImageUrl);
     }
 
+    /** 가입 상태를 만들 때 읽는 계정 이름·이메일과 맛다공 서비스 상태(가입 이력이 없으면 null)입니다. */
+    private record AccountRow(String displayName, String email, ServiceStatus status) {}
+
     /** 신규 사용자의 선택 입력을 저장하고 맛다공 서비스 가입을 완료합니다. 이미 가입된 경우도 성공으로 봅니다. */
     @Transactional
-    public JoinResult join(UUID accountId, JoinRequest request) {
+    public void join(UUID accountId, JoinRequest request) {
         requireActiveAccount(accountId);
         jdbc.update(
                 "UPDATE accounts SET user_nm = ?, email = ?, upd_dt = now() WHERE user_id = ?",
@@ -133,11 +131,10 @@ public class MatdagongMembershipService {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, SERVICE_BLOCKED_MESSAGE);
             }
         }
-        return new JoinResult(true);
     }
 
     /**
-     * 맛다공 가입만 탈퇴(WITHDRAWN)로 바꿔 다음 진입 때 가입 절차를 다시 밟게 합니다. 공통 계정·카카오 연결은 다른 다공
+     * 맛다공 가입만 탈퇴(WITHDRAWN)로 바꿔 다음 진입 때 가입 절차를 다시 밟게 합니다. 공통 계정·소셜(카카오·네이버) 연결은 다른 다공
      * 서비스도 쓰므로 남깁니다. 가입 행은 관리자 조치 이력(account_admin_actions)이 외래 키로 참조하고 join()이 다시
      * 활성화하므로 지우지 않습니다. 가입 이력이 없거나 이미 탈퇴했으면 그대로 성공하고, 서비스 차단(BLOCKED)은 재가입으로
      * 풀리지 않도록 상태를 두고 403으로 답합니다.
