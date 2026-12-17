@@ -21,6 +21,6 @@ class AudienceValidator implements OAuth2TokenValidator<Jwt> {
         if (audience != null && audience.contains(clientId)) return OAuth2TokenValidatorResult.success();
         // 오류 코드는 OAuth2 표준 값(invalid_token)을 그대로 씁니다.
         return OAuth2TokenValidatorResult.failure(
-                new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "맛다공용으로 발급된 토큰이 아닙니다.", null));
+                new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "이 서비스용으로 발급된 토큰이 아닙니다.", null));
     }
 }

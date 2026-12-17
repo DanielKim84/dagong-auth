@@ -80,3 +80,7 @@ dagong:
     # 맛다공 가입 API는 이 client_id가 audience에 있는 토큰만 받습니다.
     matdagong-client-id: matdagong-web-dev
     matdagong-redirect-uri: http://localhost:5845/auth/callback
+    # 다공 공통 관리자 화면(dagong-admin, 5842) 공개 클라이언트. 관리자 API(/api/v1/admin/**)는 이 client_id가 audience에 있고
+    # roles에 ADMIN이 있는 토큰만 받습니다(SecurityConfig.adminApiSecurityFilterChain). 한 기기 로그인 규칙은 걸지 않습니다.
+    admin-client-id: dagong-admin-web
+    admin-redirect-uri: http://localhost:5842/auth/callback

@@ -30,11 +30,11 @@ import org.springframework.security.oauth2.server.authorization.settings.TokenSe
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 
-/** 맛다공 클라이언트 등록, 인가·동의 저장소, access token 클레임을 설정합니다. */
+/** 공개 클라이언트(맛다공 화면·다공 관리자 화면) 등록, 인가·동의 저장소, access token 클레임을 설정합니다. */
 @Configuration
 public class ClientRegistrationConfig {
     /**
-     * 개발용 맛다공 공개 클라이언트를 최초 한 번 등록하고, 서버 시작 때마다 callback 주소·PKCE·동의 생략·
+     * 개발용 공개 클라이언트(맛다공 화면, 다공 관리자 화면)를 최초 한 번 등록하고, 서버 시작 때마다 callback 주소·PKCE·동의 생략·
      * access token 수명을 설정값과 동기화합니다. DB에 저장된 그 밖의 클라이언트·토큰 설정은 유지합니다.
      * 브라우저 공개 클라이언트는 Authorization Code + PKCE를 사용하며 client secret을 저장하지 않습니다.
      */
@@ -43,9 +43,21 @@ public class ClientRegistrationConfig {
             JdbcTemplate jdbc,
             @Value("${dagong.auth.matdagong-client-id}") String clientId,
             @Value("${dagong.auth.matdagong-redirect-uri}") String redirectUri,
+            @Value("${dagong.auth.admin-client-id}") String adminClientId,
+            @Value("${dagong.auth.admin-redirect-uri}") String adminRedirectUri,
             @Value("${dagong.auth.access-token-ttl}") Duration accessTokenTtl) {
         JdbcRegisteredClientRepository repository = new JdbcRegisteredClientRepository(jdbc);
+        syncPublicClient(repository, clientId, "Matdagong Web (development)", redirectUri, accessTokenTtl);
+        syncPublicClient(repository, adminClientId, "Dagong Admin (development)", adminRedirectUri, accessTokenTtl);
+        return repository;
+    }
 
+    private static void syncPublicClient(
+            JdbcRegisteredClientRepository repository,
+            String clientId,
+            String clientName,
+            String redirectUri,
+            Duration accessTokenTtl) {
         RegisteredClient existingClient = repository.findByClientId(clientId);
         RegisteredClient.Builder client;
         ClientSettings.Builder settings;
@@ -53,7 +65,7 @@ public class ClientRegistrationConfig {
         if (existingClient == null) {
             client = RegisteredClient.withId(UUID.randomUUID().toString())
                     .clientId(clientId)
-                    .clientName("Matdagong Web (development)")
+                    .clientName(clientName)
                     .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
                     .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
                     .scope(OidcScopes.OPENID)
@@ -74,7 +86,7 @@ public class ClientRegistrationConfig {
                     uris.add(redirectUri);
                 })
                 .clientSettings(settings.requireProofKey(true)
-                        // 공식 서비스인 맛다공은 별도 scope 동의 화면 없이 이어갑니다.
+                        // 공식 서비스(맛다공·다공 관리자)는 별도 scope 동의 화면 없이 이어갑니다.
                         .requireAuthorizationConsent(false)
                         .build())
                 // 브라우저 공개 클라이언트는 refresh token을 받지 않습니다. 로그아웃·권한 회수 뒤에도 토큰은 만료 전까지 유효하므로
@@ -82,8 +94,6 @@ public class ClientRegistrationConfig {
                 .tokenSettings(
                         tokenSettings.accessTokenTimeToLive(accessTokenTtl).build())
                 .build());
-
-        return repository;
     }
 
     /**

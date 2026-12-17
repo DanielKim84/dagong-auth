@@ -1,6 +1,6 @@
 # dagong-auth
 
-맛다공·여다공 공통 계정 및 SSO 서버. 프런트는 React + TypeScript, 백엔드는 Java 21 / Spring Boot입니다.
+맛다공·여다공 공통 계정 및 SSO 서버. 다공 공통 관리자 화면([dagong-admin](https://github.com/DanielKim84/dagong-admin))의 로그인도 맡습니다. 프런트는 React + TypeScript, 백엔드는 Java 21 / Spring Boot입니다.
 
 계정과 OAuth 인가 정보는 JDBC로 읽고 저장하며, DB 구조와 칼럼 설명은 Flyway SQL에서 관리합니다.
 
@@ -20,6 +20,7 @@ dagong-auth/
 │     ├─ main/
 │     │  ├─ java/com/dagong/auth/
 │     │  │  ├─ account/     공통 계정·소셜 연결·서비스 가입·계정 상태 확인
+│     │  │  ├─ admin/       다공 관리자용 API: 로그인 확인·관리자 이름(AdminSessionController), 처리자 이름 조회(AdminAccountController)
 │     │  │  ├─ device/      한 기기 로그인(맛다공): 기기 쿠키·종류, 인가 기록과 기기 연결, 로그아웃된 기기 안내
 │     │  │  ├─ security/    보안 필터 체인(SecurityConfig), 클라이언트 등록·토큰 클레임(ClientRegistrationConfig), 서명 키(SigningKeyConfig), 로그인·세션 컨트롤러
 │     │  │  └─ web/         API 오류를 한국어 ProblemDetail로 바꾸는 처리기
@@ -114,8 +115,11 @@ Dockerfile도 이 JAR를 사용합니다. 로컬 화면 개발에는 Vite 서버
   - 인증 서버 API(맛다공 가입 상태 등)는 인가 기록이 지워진 토큰을 401로 거부합니다(`ActiveAuthorizationValidator`). 맛다공 서버(`matdagong-api`)의 API는 서명만으로는 알 수 없으므로, `ActiveLoginFilter`가 API 요청을 처리하기 전에 `GET /api/v1/matdagong/session`(DB에 쓰지 않는 확인 주소, 계정 차단도 함께 확인)으로 로그인 중인지 묻고 끝난 토큰은 401로 막습니다. 답을 토큰별로 30초 기억하므로 다른 기기 로그인 뒤 최대 30초쯤은 이전 기기 요청이 통과할 수 있습니다. 맛다공 화면은 앱으로 돌아올 때 가입 상태를 한 번 물어 마지막 접속 시각을 남기고, 로그인이 끝났으면 바로 다시 로그인합니다.
   - 사용자가 직접 로그아웃하면(`POST /auth/session/clear?endDeviceLogin=true`) 이 기기의 맛다공 인가 기록도 지워, 다른 기기에서 로그인할 때 묻지 않습니다. 여다공 등 다른 client의 로그인에는 영향이 없습니다.
 - 계정·소셜 연결·서비스 이용 현황·관리자 조치·권한·OAuth 인가/동의 저장소는 Flyway 스크립트로 관리합니다.
-- 개발 OAuth client_id: matdagong-web-dev, Authorization Code + PKCE, redirect_uri 기본값: http://localhost:5845/auth/callback.
-- client 설정은 `application.yml`의 `dagong.auth.matdagong-client-id` / `dagong.auth.matdagong-redirect-uri`로 변경 가능합니다. 설정한 redirect URI와 access token 수명은 서버 시작 시 개발용 client 항목에 반영됩니다.
+- 개발 OAuth client는 둘이고 모두 Authorization Code + PKCE 공개 클라이언트입니다: 맛다공 화면 `matdagong-web-dev`(redirect_uri 기본값 http://localhost:5845/auth/callback), 다공 관리자 화면 `dagong-admin-web`(http://localhost:5842/auth/callback).
+- client 설정은 `application.yml`의 `dagong.auth.matdagong-client-id`·`matdagong-redirect-uri`, `dagong.auth.admin-client-id`·`admin-redirect-uri`로 바꿀 수 있습니다. 설정한 redirect URI와 access token 수명은 서버 시작 시 개발용 client 항목에 반영됩니다.
+- **다공 관리자 로그인**(2026-12-17): 관리자 화면 client로 받은 인가 요청은 로그인 화면에 `?service=admin`을 붙여 보내고, 로그인 화면은 "관리자 화면에 들어가요 · 관리자로 등록된 계정만 들어갈 수 있어요"를 보여 줍니다(`DagongIntro`, 문구만 바뀜). 한 기기 로그인 규칙은 맛다공 client에만 걸려 관리자 화면에는 걸리지 않습니다.
+  - 관리자 API(`/api/v1/admin/**`)는 `SecurityConfig.adminApiSecurityFilterChain`이 관리자 화면 client가 audience에 있고 `roles`에 `ADMIN`이 있는 토큰만 받습니다. 맛다공 앱 토큰은 관리자 API에서, 관리자 토큰은 맛다공 API에서 audience가 달라 401입니다.
+  - `GET /api/v1/admin/session`: 관리자 서버(dagong-admin)와 맛다공 서버의 관리자 API가 요청마다 묻는 로그인 확인(계정 차단·탈퇴 확인, DB에 쓰지 않음). `GET /api/v1/admin/me`: 관리자 화면 위쪽에 보일 이름. `GET /api/v1/admin/accounts/names?ids=`: 서비스 DB에 UUID로만 남은 처리자의 이름(한 번에 100명까지).
 - access token 수명 기본값은 30분(`PT30M`)입니다. 브라우저 공개 클라이언트에는 refresh token을 발급하지 않으므로, 개발 PC에서만 `.env`의 `AUTH_ACCESS_TOKEN_TTL`(ISO-8601, 예: `PT8H`)로 늘립니다.
 - access token에는 client_id를 audience로, `account_roles`의 활성 권한(ADMIN, SUPER_TASTER)을 `roles` 클레임으로 넣습니다.
 - 맛다공 가입 API는 RS256 서명·issuer·audience(맛다공 client_id)를 JwtDecoder에서 검증합니다. audience가 맞지 않거나 없는 토큰은 401입니다. 오류 응답은 ProblemDetail이며 `detail`에 한국어 문구를 담습니다.
@@ -150,9 +154,9 @@ DB_PASSWORD=<Neon에서 받은 앱 계정 비밀번호>
 
 - `accounts`: 공통 사용자 UUID, 선택 이메일, 계정 상태, 로그인·탈퇴·차단 시각을 보관합니다. 이메일 없이 소셜 계정을 만들 수 있습니다.
 - `social_identities`: 제공자와 제공자 사용자 ID를 연결합니다. 같은 제공자 계정은 한 계정에만 연결되며, 다른 제공자는 별도 계정으로 가입할 수 있습니다.
-- `account_admin_actions`: 관리자 차단·해제와 탈퇴 처리 이력을 기록할 테이블입니다. 관리자 기능을 도입할 때 사용하며 현재는 기록하는 코드가 없습니다.
+- `account_admin_actions`: 관리자 차단·해제와 탈퇴 처리 이력을 기록할 테이블입니다. 다공 관리자 "사용자 관리"(다음 단계)에서 쓰며 현재는 기록하는 코드가 없습니다. 맛다공 안의 처리(사진 가리기·신고 처리 등) 기록은 맛다공 DB에 남습니다.
 - `account_services`: 계정의 맛다공·여다공별 가입 상태, 탈퇴 상태, 마지막 이용 시각을 기록합니다. 현재는 맛다공 가입과 최근 이용 시각만 기록하며, 여다공 가입과 관리자용 서비스별 이용 현황 조회는 이후에 연결합니다.
-- `account_roles`: 관리자(ADMIN)·슈퍼 맛객(SUPER_TASTER) 권한과 부여·회수 이력을 보관합니다. 토큰 발급 시 활성 권한을 읽으며, 권한 부여·회수 화면은 이후 관리자 서비스에서 제공합니다.
+- `account_roles`: 관리자(ADMIN)·슈퍼 맛객(SUPER_TASTER) 권한과 부여·회수 이력을 보관합니다. 토큰 발급 시 활성 권한을 읽으며, ADMIN이 있어야 다공 관리자에 들어갈 수 있습니다. 권한 부여·회수 화면은 다공 관리자 "사용자 관리"에서 만들 예정이라, 지금은 DB에 직접 넣습니다.
 - `oauth2_registered_client`, `oauth2_authorization`, `oauth2_authorization_consent`: 서비스 클라이언트, 발급된 인가·토큰 상태, 사용자 동의를 저장해 서버 재시작 뒤에도 SSO 상태를 유지합니다.
 - 향후 본인 확인을 위해 전화번호와 CI 해시 필드를 비워 두었습니다. 본인 확인 연동이나 CI 값 저장은 현재 활성화되지 않았습니다. CI 원문은 저장하지 않습니다.
 

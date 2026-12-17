@@ -3,6 +3,8 @@ package com.dagong.auth.security;
 import com.dagong.auth.account.ActiveAccountChecker;
 import com.dagong.auth.device.DeviceLoginService;
 import com.dagong.auth.device.SingleDeviceLoginFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +18,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
@@ -29,12 +32,15 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationValidator;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 
 /**
- * 보안 필터 체인을 설정합니다: 맛다공 API(bearer token), OAuth2·OIDC 인가 서버 엔드포인트, 로그인 화면.
+ * 보안 필터 체인을 설정합니다: 다공 관리자 API·맛다공 API(bearer token), OAuth2·OIDC 인가 서버 엔드포인트, 로그인 화면.
  * 클라이언트 등록은 {@link ClientRegistrationConfig}, 서명 키는 {@link SigningKeyConfig}에 있습니다.
  */
 @Configuration
@@ -49,6 +55,37 @@ public class SecurityConfig {
             @Value("${dagong.auth.issuer}") String issuer,
             @Value("${dagong.auth.matdagong-client-id}") String clientId,
             JdbcTemplate jdbc) {
+        return tokenDecoder(issuer, clientId, jdbc);
+    }
+
+    /**
+     * 다공 관리자 API(/api/v1/admin/**)는 관리자 화면 client에 발급되고 roles 클레임에 ADMIN이 있는 토큰만 받습니다.
+     * audience가 서로 달라 맛다공 앱 토큰은 여기서, 관리자 토큰은 아래 맛다공 API 규칙에서 401로 막힙니다.
+     */
+    @Bean
+    @Order(0)
+    SecurityFilterChain adminApiSecurityFilterChain(
+            HttpSecurity http,
+            @Value("${dagong.auth.issuer}") String issuer,
+            @Value("${dagong.auth.admin-client-id}") String adminClientId,
+            JdbcTemplate jdbc)
+            throws Exception {
+        JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
+        roles.setAuthoritiesClaimName("roles");
+        roles.setAuthorityPrefix("ROLE_");
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(roles);
+        http.securityMatcher("/api/v1/admin/**")
+                .csrf(csrf -> csrf.disable())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
+                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt ->
+                        jwt.decoder(tokenDecoder(issuer, adminClientId, jdbc)).jwtAuthenticationConverter(converter)));
+        return http.build();
+    }
+
+    /** issuer의 JWKS 공개키(RS256), issuer, audience(client_id), 인가 기록이 남아 있는지를 모두 확인합니다. */
+    private static JwtDecoder tokenDecoder(String issuer, String clientId, JdbcTemplate jdbc) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(issuer + "/oauth2/jwks")
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
@@ -61,7 +98,7 @@ public class SecurityConfig {
 
     /** 맛다공 SPA의 API는 발급된 access token으로 인증하고 세션·CSRF 없이 처리합니다. */
     @Bean
-    @Order(0)
+    @Order(1)
     SecurityFilterChain matdagongApiSecurityFilterChain(HttpSecurity http) throws Exception {
         http.securityMatcher("/api/v1/**")
                 .csrf(csrf -> csrf.disable())
@@ -76,12 +113,13 @@ public class SecurityConfig {
      * 맛다공 인가 요청에는 한 기기 로그인 필터를 인가 엔드포인트보다 앞에 둡니다.
      */
     @Bean
-    @Order(1)
+    @Order(2)
     SecurityFilterChain authorizationServerSecurityFilterChain(
             HttpSecurity http,
             ActiveAccountChecker activeAccountChecker,
             DeviceLoginService deviceLogins,
             @Value("${dagong.auth.matdagong-client-id}") String clientId,
+            @Value("${dagong.auth.admin-client-id}") String adminClientId,
             @Value("${dagong.auth.login-page-url}") String loginPageUrl,
             @Value("${dagong.auth.single-device-login}") boolean isSingleDeviceLogin)
             throws Exception {
@@ -101,8 +139,7 @@ public class SecurityConfig {
                                     }
                                 }))))
                 .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
-                .exceptionHandling(
-                        ex -> ex.authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint(loginPageUrl)));
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(loginEntryPoint(loginPageUrl, adminClientId)));
         // 한 기기 로그인: 로그인 사용자를 읽은 직후, 인가 코드를 발급하는 엔드포인트 필터보다 먼저 실행됩니다.
         // 개발 PC에서 여러 기기를 시험할 때만 dagong.auth.single-device-login=false로 끕니다(기본 켜짐, application.yml).
         // 끄면 기기 기록(DeviceTrackingAuthorizationService)도 남지 않아 다른 기기 로그아웃 안내가 생기지 않습니다.
@@ -117,7 +154,7 @@ public class SecurityConfig {
 
     /** React 로그인 화면과 정적 파일은 공개하고 나머지 애플리케이션 경로는 보호합니다. */
     @Bean
-    @Order(2)
+    @Order(3)
     SecurityFilterChain applicationSecurityFilterChain(
             HttpSecurity http,
             SocialOAuth2UserService socialOAuth2UserService,
@@ -144,6 +181,22 @@ public class SecurityConfig {
                         .userInfoEndpoint(userInfo -> userInfo.userService(socialOAuth2UserService)));
 
         return http.build();
+    }
+
+    /**
+     * 로그인 전 인가 요청을 공통 로그인 화면으로 보냅니다. 관리자 화면(dagong-admin)에서 온 요청이면 ?service=admin을 붙여
+     * 로그인 화면이 "맛다공을 시작하세요" 대신 관리자 화면 안내를 보여 줍니다(frontend DagongIntro). 화면 문구만 바꾸는 값입니다.
+     */
+    private static AuthenticationEntryPoint loginEntryPoint(String loginPageUrl, String adminClientId) {
+        return new LoginUrlAuthenticationEntryPoint(loginPageUrl) {
+            @Override
+            protected String determineUrlToUseForThisRequest(
+                    HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) {
+                return adminClientId.equals(request.getParameter("client_id"))
+                        ? loginPageUrl + (loginPageUrl.contains("?") ? "&" : "?") + "service=admin"
+                        : loginPageUrl;
+            }
+        };
     }
 
     /** 검색 문서와 발급 토큰에 표시할 인증 서버 issuer 주소를 설정합니다. */
