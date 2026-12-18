@@ -183,7 +183,7 @@ public class MatdagongMembershipService {
                 matdagongClientId);
     }
 
-    /** 이미 발급된 토큰이라도 계정 전체가 차단·탈퇴됐다면 가입 확인·가입·가입 취소를 진행하지 않습니다. */
+    /** 이미 발급된 토큰이라도 다공 계정 전체가 막혔다면 가입 확인·가입·가입 취소를 진행하지 않습니다. */
     private void requireActiveAccount(UUID accountId) {
         if (!activeAccountChecker.isActive(accountId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "이용이 제한된 계정입니다.");

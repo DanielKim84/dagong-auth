@@ -261,6 +261,27 @@ button:focus-visible {
   letter-spacing: -0.02em;
 }
 
+/* 관리자 화면 로그인의 오류 화면 위쪽(AdminMark): 맛다공 세로 로고와 비슷한 높이로 D 가로 로고 아래 "관리자"를 둡니다. */
+.admin-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-mark img {
+  display: block;
+  width: 200px;
+  height: auto;
+}
+
+.admin-mark b {
+  color: var(--neutral-800);
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
 .auth-screen__body {
   display: flex;
   flex: 1;

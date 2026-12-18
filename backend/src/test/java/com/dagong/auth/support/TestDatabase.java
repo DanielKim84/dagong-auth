@@ -131,16 +131,8 @@ public final class TestDatabase implements AutoCloseable {
     }
 
     public void insertAccount(UUID accountId, AccountStatus status) {
-        // 탈퇴 완료 계정은 스키마 제약상 탈퇴 시각이 있어야 합니다.
         jdbc.update(
-                """
-                INSERT INTO accounts (user_id, user_nm, user_st, del_dt)
-                VALUES (?, ?, ?, CASE WHEN ? = 'DELETED' THEN now() END)
-                """,
-                accountId,
-                "맛객",
-                status.name(),
-                status.name());
+                "INSERT INTO accounts (user_id, user_nm, user_st) VALUES (?, ?, ?)", accountId, "맛객", status.name());
     }
 
     @Override

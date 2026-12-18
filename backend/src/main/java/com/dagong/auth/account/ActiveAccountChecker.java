@@ -49,7 +49,10 @@ public class ActiveAccountChecker {
         return Boolean.TRUE.equals(active);
     }
 
-    /** 계정이 이용 가능하고 관리자 권한(account_roles ADMIN)이 아직 있는지입니다. 권한을 빼면 관리자 화면도 곧 막힙니다. */
+    /**
+     * 계정이 이용 가능하고 관리자 권한(account_roles ADMIN)이 아직 있는지입니다. 관리자 API의 토큰 확인(security
+     * ActiveAdminValidator)이 요청마다 불러, 권한을 빼거나 다공 전체를 막으면 남은 관리자 토큰도 바로 막힙니다.
+     */
     public boolean isActiveAdmin(String accountId) {
         UUID id = parse(accountId);
         if (id == null) return false;

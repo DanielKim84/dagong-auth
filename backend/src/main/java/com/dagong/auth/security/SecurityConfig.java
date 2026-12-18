@@ -6,6 +6,7 @@ import com.dagong.auth.device.SingleDeviceLoginFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
+import java.util.List;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -22,7 +23,9 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
@@ -36,8 +39,13 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
+import org.springframework.security.web.savedrequest.RequestCache;
+import org.springframework.security.web.savedrequest.SavedRequest;
 
 /**
  * 보안 필터 체인을 설정합니다: 다공 관리자 API·맛다공 API(bearer token), OAuth2·OIDC 인가 서버 엔드포인트, 로그인 화면.
@@ -47,7 +55,7 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 public class SecurityConfig {
     /**
      * 이 서버가 발급한 맛다공 API bearer token을 issuer의 JWKS 공개키(RS256), issuer, audience로 검증합니다.
-     * audience에 맛다공 client_id가 없거나, 다른 기기 로그인·로그아웃·탈퇴로 인가 기록이 지워진 토큰이면
+     * audience에 맛다공 client_id가 없거나, 다른 기기 로그인·로그아웃·맛다공 탈퇴로 인가 기록이 지워진 토큰이면
      * 컨트롤러에 닿기 전에 401로 거부합니다.
      */
     @Bean
@@ -55,12 +63,13 @@ public class SecurityConfig {
             @Value("${dagong.auth.issuer}") String issuer,
             @Value("${dagong.auth.matdagong-client-id}") String clientId,
             JdbcTemplate jdbc) {
-        return tokenDecoder(issuer, clientId, jdbc);
+        return tokenDecoder(issuer, tokenValidator(issuer, clientId, jdbc));
     }
 
     /**
      * 다공 관리자 API(/api/v1/admin/**)는 관리자 화면 client에 발급되고 roles 클레임에 ADMIN이 있는 토큰만 받습니다.
      * audience가 서로 달라 맛다공 앱 토큰은 여기서, 관리자 토큰은 아래 맛다공 API 규칙에서 401로 막힙니다.
+     * 토큰 안의 roles는 발급할 때 값이라, 요청마다 지금도 관리자인지 DB로 한 번 더 봅니다({@link #adminTokenValidator}).
      */
     @Bean
     @Order(0)
@@ -68,7 +77,8 @@ public class SecurityConfig {
             HttpSecurity http,
             @Value("${dagong.auth.issuer}") String issuer,
             @Value("${dagong.auth.admin-client-id}") String adminClientId,
-            JdbcTemplate jdbc)
+            JdbcTemplate jdbc,
+            ActiveAccountChecker activeAccountChecker)
             throws Exception {
         JwtGrantedAuthoritiesConverter roles = new JwtGrantedAuthoritiesConverter();
         roles.setAuthoritiesClaimName("roles");
@@ -79,21 +89,37 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("ADMIN"))
-                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt ->
-                        jwt.decoder(tokenDecoder(issuer, adminClientId, jdbc)).jwtAuthenticationConverter(converter)));
+                .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt.decoder(tokenDecoder(
+                                issuer, adminTokenValidator(issuer, adminClientId, jdbc, activeAccountChecker)))
+                        .jwtAuthenticationConverter(converter)));
         return http.build();
     }
 
-    /** issuer의 JWKS 공개키(RS256), issuer, audience(client_id), 인가 기록이 남아 있는지를 모두 확인합니다. */
-    private static JwtDecoder tokenDecoder(String issuer, String clientId, JdbcTemplate jdbc) {
+    /** issuer의 JWKS 공개키(RS256)로 서명을 확인한 뒤 validator로 나머지를 봅니다. */
+    private static JwtDecoder tokenDecoder(String issuer, OAuth2TokenValidator<Jwt> validator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(issuer + "/oauth2/jwks")
                 .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
-        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+        decoder.setJwtValidator(validator);
+        return decoder;
+    }
+
+    /** issuer·만료, audience(client_id), 인가 기록이 남아 있는지를 모두 확인합니다. */
+    static OAuth2TokenValidator<Jwt> tokenValidator(String issuer, String clientId, JdbcTemplate jdbc) {
+        return new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer),
                 new AudienceValidator(clientId),
-                new ActiveAuthorizationValidator(jdbc)));
-        return decoder;
+                new ActiveAuthorizationValidator(jdbc));
+    }
+
+    /**
+     * 관리자 토큰 확인: {@link #tokenValidator}에 더해 토큰 주인이 지금도 막히지 않은 관리자인지 DB로 봅니다. 권한을 뺀 관리자의
+     * 남은 토큰은 모든 관리자 API에서 401이 됩니다.
+     */
+    static OAuth2TokenValidator<Jwt> adminTokenValidator(
+            String issuer, String adminClientId, JdbcTemplate jdbc, ActiveAccountChecker activeAccountChecker) {
+        return new DelegatingOAuth2TokenValidator<>(
+                tokenValidator(issuer, adminClientId, jdbc), new ActiveAdminValidator(activeAccountChecker));
     }
 
     /** 맛다공 SPA의 API는 발급된 access token으로 인증하고 세션·CSRF 없이 처리합니다. */
@@ -160,7 +186,8 @@ public class SecurityConfig {
             SocialOAuth2UserService socialOAuth2UserService,
             @Value("${dagong.auth.login-page-url}") String loginPageUrl,
             @Value("${dagong.auth.login-success-url}") String loginSuccessUrl,
-            @Value("${dagong.auth.login-failure-url}") String loginFailureUrl)
+            @Value("${dagong.auth.login-failure-url}") String loginFailureUrl,
+            @Value("${dagong.auth.admin-client-id}") String adminClientId)
             throws Exception {
         // 세션 정리 API는 CSRF 토큰을 받을 수 없는 맛다공 SPA가 프록시(/auth-api)로 호출하므로 CSRF 검사에서 제외합니다.
         // 한 기기 로그인 확인·취소도 CSRF 토큰이 없는 로그인 화면이 부릅니다. 둘 다 이 세션에 확인을 기다리는 로그인이
@@ -177,7 +204,7 @@ public class SecurityConfig {
                 .oauth2Login(oauth2 -> oauth2.loginPage(loginPageUrl)
                         // 저장된 OAuth 인가 요청이 있으면 로그인 뒤 이어서 처리하고, 단독 로그인은 화면으로 돌아옵니다.
                         .defaultSuccessUrl(loginSuccessUrl, false)
-                        .failureUrl(loginFailureUrl)
+                        .failureHandler(loginFailureHandler(loginFailureUrl, adminClientId))
                         .userInfoEndpoint(userInfo -> userInfo.userService(socialOAuth2UserService)));
 
         return http.build();
@@ -193,10 +220,32 @@ public class SecurityConfig {
             protected String determineUrlToUseForThisRequest(
                     HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) {
                 return adminClientId.equals(request.getParameter("client_id"))
-                        ? loginPageUrl + (loginPageUrl.contains("?") ? "&" : "?") + "service=admin"
+                        ? withAdminService(loginPageUrl)
                         : loginPageUrl;
             }
         };
+    }
+
+    /**
+     * 소셜 로그인 실패 때 오류 화면(?error)으로 보냅니다. 소셜 로그인 콜백 요청에는 client_id가 없으므로, 로그인 전에 세션에 저장해 둔
+     * 원래 인가 요청(로그인 뒤 이어 갈 /oauth2/authorize)이 관리자 화면 client의 것이면 ?service=admin을 이어 붙여 오류 화면도
+     * 맛다공 로고 대신 관리자용 표시를 보이게 합니다(frontend LoginError). 화면 표시만 바꾸는 값입니다.
+     */
+    static AuthenticationFailureHandler loginFailureHandler(String loginFailureUrl, String adminClientId) {
+        RequestCache requestCache = new HttpSessionRequestCache();
+        AuthenticationFailureHandler toLogin = new SimpleUrlAuthenticationFailureHandler(loginFailureUrl);
+        AuthenticationFailureHandler toAdminLogin =
+                new SimpleUrlAuthenticationFailureHandler(withAdminService(loginFailureUrl));
+        return (request, response, exception) -> {
+            SavedRequest savedRequest = requestCache.getRequest(request, response);
+            String[] clientIds = savedRequest == null ? null : savedRequest.getParameterValues("client_id");
+            boolean isAdminLogin = clientIds != null && List.of(clientIds).contains(adminClientId);
+            (isAdminLogin ? toAdminLogin : toLogin).onAuthenticationFailure(request, response, exception);
+        };
+    }
+
+    private static String withAdminService(String url) {
+        return url + (url.contains("?") ? "&" : "?") + "service=admin";
     }
 
     /** 검색 문서와 발급 토큰에 표시할 인증 서버 issuer 주소를 설정합니다. */
@@ -209,7 +258,7 @@ public class SecurityConfig {
      * 인가 요청 검증기입니다. Spring Authorization Server 기본 검증기는 redirect_uri 호스트가 localhost이면
      * 400 오류를 내므로, 등록된 redirect URI와 문자 그대로 같은 localhost 주소만 예외로 통과시킵니다.
      * 그 외 주소와 scope 검증은 기본 규칙을 그대로 사용합니다.
-     * SSO 세션이 남아 있어도 차단·탈퇴된 계정에는 인가 코드를 발급하지 않습니다.
+     * SSO 세션이 남아 있어도 다공 전체가 막힌 계정에는 인가 코드를 발급하지 않습니다.
      */
     private static Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> authorizationRequestValidator(
             ActiveAccountChecker activeAccountChecker) {

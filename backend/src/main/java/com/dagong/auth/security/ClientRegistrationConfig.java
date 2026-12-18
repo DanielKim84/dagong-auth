@@ -99,7 +99,7 @@ public class ClientRegistrationConfig {
     /**
      * access token을 발급할 때 세 가지를 처리합니다.
      * 1) 서비스 API가 다른 서비스의 토큰과 구분하도록 client_id를 audience로 지정합니다.
-     * 2) 인가 코드를 받은 뒤 차단·탈퇴된 계정에는 토큰을 발급하지 않습니다.
+     * 2) 인가 코드를 받은 뒤 다공 전체가 막힌 계정에는 토큰을 발급하지 않습니다.
      * 3) account_roles의 활성 권한(ADMIN, SUPER_TASTER)을 roles 클레임으로 서명해 전달합니다.
      */
     @Bean

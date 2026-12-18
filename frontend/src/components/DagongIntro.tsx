@@ -1,7 +1,6 @@
-const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
+import { IS_ADMIN_LOGIN } from "../adminLogin";
 
-// 관리자 화면(dagong-admin)에서 온 로그인이면 인증 서버가 ?service=admin을 붙여 보냅니다(SecurityConfig.loginEntryPoint).
-const IS_ADMIN_LOGIN = new URL(window.location.href).searchParams.get("service") === "admin";
+const ASSET_BASE = `${import.meta.env.BASE_URL}assets/`;
 
 /** 다공 공통 계정 로그인 화면 위쪽입니다(보드 02-02): 다공 D 가로 로고, 제목, 두 줄 설명. */
 export default function DagongIntro() {

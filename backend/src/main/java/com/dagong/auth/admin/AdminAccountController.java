@@ -5,12 +5,10 @@ import com.dagong.auth.admin.AdminAccountService.AccountInfo;
 import com.dagong.auth.admin.AdminAccountService.BlockScope;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,32 +21,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 다공 관리자 화면이 쓰는 공통 계정 조회·조치입니다(관리자 토큰·ADMIN만, SecurityConfig.adminApiSecurityFilterChain).
- * 각 서비스 DB는 처리한 관리자를 계정 UUID로만 남기므로, "처리 끝" 목록에 보일 이름도 여기서 읽습니다.
+ * 다공 관리자 화면이 쓰는 공통 계정 조회·조치입니다. 관리자 화면 client의 토큰이고 부르는 계정이 지금도 관리자일 때만 닿습니다
+ * (SecurityConfig.adminApiSecurityFilterChain·adminTokenValidator).
  */
 @RestController
 public class AdminAccountController {
-    private final JdbcTemplate jdbc;
     private final AdminAccountService accounts;
 
-    public AdminAccountController(JdbcTemplate jdbc, AdminAccountService accounts) {
-        this.jdbc = jdbc;
+    public AdminAccountController(AdminAccountService accounts) {
         this.accounts = accounts;
     }
 
-    /** 계정 UUID별 공통 계정 이름입니다. 이름이 없거나 없는 계정은 빠집니다. */
+    /** 서비스 DB에 UUID로만 남은 처리자의 이름입니다(한 번에 100명까지). */
     @GetMapping("/api/v1/admin/accounts/names")
     public Map<UUID, String> names(@RequestParam List<UUID> ids) {
-        AdminAccountService.requireFewIds(ids);
-        Map<UUID, String> names = new LinkedHashMap<>();
-        if (ids.isEmpty()) return names;
-        jdbc.query(
-                "SELECT user_id, user_nm FROM accounts WHERE user_id = ANY(?::uuid[]) AND user_nm IS NOT NULL",
-                rs -> {
-                    names.put(rs.getObject("user_id", UUID.class), rs.getString("user_nm"));
-                },
-                (Object) ids.toArray(UUID[]::new));
-        return names;
+        return accounts.names(ids);
     }
 
     /** 사용자 관리 목록·상세의 로그인 방법·이메일(가림)·막힘·마지막 로그인·관리자 여부입니다. */
@@ -95,7 +82,7 @@ public class AdminAccountController {
         return ResponseEntity.noContent().build();
     }
 
-    private static UUID adminId(Jwt jwt) {
+    static UUID adminId(Jwt jwt) {
         return UUID.fromString(jwt.getSubject());
     }
 }

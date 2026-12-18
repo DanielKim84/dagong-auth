@@ -26,11 +26,10 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 
-/** 실제 PostgreSQL에 Flyway 스키마를 적용하고, 차단·탈퇴 계정에 토큰이 발급되지 않는지 확인합니다. */
+/** 실제 PostgreSQL에 Flyway 스키마를 적용하고, 다공 전체가 막힌 계정에 토큰이 발급되지 않는지 확인합니다. */
 class AccountStatusTokenIntegrationTest {
     private static final UUID ACTIVE = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID BLOCKED = UUID.fromString("22222222-2222-2222-2222-222222222222");
-    private static final UUID DELETED = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
     private static TestDatabase database;
     private ActiveAccountChecker checker;
@@ -51,7 +50,6 @@ class AccountStatusTokenIntegrationTest {
         database.truncateAccounts();
         database.insertAccount(ACTIVE, AccountStatus.ACTIVE);
         database.insertAccount(BLOCKED, AccountStatus.BLOCKED);
-        database.insertAccount(DELETED, AccountStatus.DELETED);
         database.jdbc()
                 .update("INSERT INTO account_roles (user_id, role_cd, role_st) VALUES (?, 'ADMIN', 'ACTIVE')", ACTIVE);
         checker = new ActiveAccountChecker(database.jdbc());
@@ -63,7 +61,6 @@ class AccountStatusTokenIntegrationTest {
     void 활성_계정만_이용_가능하다() {
         assertThat(checker.isActive(ACTIVE)).isTrue();
         assertThat(checker.isActive(BLOCKED)).isFalse();
-        assertThat(checker.isActive(DELETED)).isFalse();
         assertThat(checker.isActive(UUID.randomUUID())).isFalse();
         assertThat(checker.isActive("anonymousUser")).isFalse();
     }
@@ -80,10 +77,8 @@ class AccountStatusTokenIntegrationTest {
     }
 
     @Test
-    void 차단되거나_탈퇴한_계정에는_access_token을_발급하지_않는다() {
+    void 다공_전체가_막힌_계정에는_access_token을_발급하지_않는다() {
         assertThatThrownBy(() -> customizer.customize(accessTokenContext(BLOCKED)))
-                .isInstanceOf(OAuth2AuthenticationException.class);
-        assertThatThrownBy(() -> customizer.customize(accessTokenContext(DELETED)))
                 .isInstanceOf(OAuth2AuthenticationException.class);
     }
 

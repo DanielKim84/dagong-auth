@@ -70,7 +70,8 @@ dagong:
     keystore-path: ${AUTH_KEYSTORE_PATH:${user.home}/.dagong-auth/auth-signing.p12}
     keystore-password: ${AUTH_KEYSTORE_PASSWORD}
     keystore-alias: ${AUTH_KEYSTORE_ALIAS:dagong-auth-signing}
-    # 맛다공 access token 수명(ISO-8601). refresh token이 없으므로 기본값은 짧게 둡니다.
+    # 맛다공·관리자 화면 access token 수명(ISO-8601, 두 client에 같은 값, ClientRegistrationConfig).
+    # refresh token이 없으므로 기본값은 짧게 둡니다.
     access-token-ttl: ${AUTH_ACCESS_TOKEN_TTL:PT30M}
     # 맛다공 한 기기 로그인(휴대폰 1대·PC 1대, device/SingleDeviceLoginFilter). 운영은 기본값(켜짐) 그대로 둡니다.
     # 개발 PC에서 같은 계정으로 여러 브라우저·기기를 시험할 때만 AUTH_SINGLE_DEVICE_LOGIN=false로 끕니다

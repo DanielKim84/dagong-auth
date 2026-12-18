@@ -20,20 +20,21 @@ dagong-auth/
 │     ├─ main/
 │     │  ├─ java/com/dagong/auth/
 │     │  │  ├─ account/     공통 계정·소셜 연결·서비스 가입·계정 상태 확인
-│     │  │  ├─ admin/       다공 관리자용 API: 로그인 확인·관리자 이름(AdminSessionController), 처리자 이름 조회(AdminAccountController)
+│     │  │  ├─ admin/       다공 관리자용 API: 로그인 확인·관리자 이름(AdminSessionController), 처리자 이름·사용자 관리(계정 조회·이메일로 찾기·조치 이력·막기·풀기·관리자 권한 주기·빼기, AdminAccountController → AdminAccountService)
 │     │  │  ├─ device/      한 기기 로그인(맛다공): 기기 쿠키·종류, 인가 기록과 기기 연결, 로그아웃된 기기 안내
-│     │  │  ├─ security/    보안 필터 체인(SecurityConfig), 클라이언트 등록·토큰 클레임(ClientRegistrationConfig), 서명 키(SigningKeyConfig), 로그인·세션 컨트롤러
+│     │  │  ├─ security/    보안 필터 체인(SecurityConfig), 토큰 확인(인가 기록 ActiveAuthorizationValidator·지금도 관리자인지 ActiveAdminValidator), 클라이언트 등록·토큰 클레임(ClientRegistrationConfig), 서명 키(SigningKeyConfig), 만료된 인가 기록 정리(ExpiredAuthorizationCleanup), 로그인·세션 컨트롤러
 │     │  │  └─ web/         API 오류를 한국어 ProblemDetail로 바꾸는 처리기
 │     │  └─ resources/
 │     │     ├─ application.yml
 │     │     └─ db/migration/
-│     └─ test/            Flyway 스키마와 토큰 발급 규칙 검증(루트 `.env`가 있으면 Neon 테스트 DB `dagong_auth_test`, 없으면 내장 PostgreSQL)
+│     └─ test/            Flyway 스키마, 토큰 발급·관리자 토큰 확인 규칙, 사용자 관리, 인가 기록 정리 검증(루트 `.env`가 있으면 Neon 테스트 DB `dagong_auth_test`, 없으면 내장 PostgreSQL)
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ main.tsx       React 시작
 │  │  ├─ App.tsx
 │  │  ├─ pages/LoginPage.tsx
-│  │  ├─ components/    DagongIntro, SocialLoginButton, LoginError, DeviceConfirm, MatdagongMark, AuthToast
+│  │  ├─ adminLogin.ts  관리자 화면 로그인인지(?service=admin)
+│  │  ├─ components/    DagongIntro, SocialLoginButton, LoginError, DeviceConfirm, MatdagongMark, AdminMark, AuthToast
 │  │  └─ styles/login.css
 │  ├─ public/assets/
 │  │  ├─ brand/        다공 공통 브랜드 D: 로고·심볼·아이콘·가이드
@@ -58,7 +59,7 @@ frontend/index.html은 React 진입 HTML이며 화면 코드는 LoginPage.tsx에
 
 기준 색상은 차콜 `#20252B`, 코랄 `#EF365B`, 흰색 `#FFFFFF`입니다. 로고 주변 여백·배경별 사용·업로드 절차는 상세 가이드에서 관리합니다. 임시 다운로드 경로나 다른 저장소에 있는 복사본을 원본으로 참조하지 않습니다.
 
-2026-11-24 로그인 화면을 맛다공 UI 보드 02(02-02~02-04)에 맞춰 바꿨습니다. 로그인 화면 위쪽은 D안 가로 로고(`brand/brand-logo.png`)이고, 로그인 오류·다른 기기 확인 화면은 맛다공 세로 로고(`assets/matdagong-symbol.png`, 맛다공 투명 입체 심볼 `brand-symbol-3d.png` 복사본)를 씁니다. 아래 음식 사진 `assets/login-bibimbap.jpg`는 보드 02-02에서 잘라 쓴 시안용 생성 이미지이며 출시 전에 확정 사진으로 바꿉니다. 개발용 Kakao Developers·네이버 개발자 센터 앱 등록과 키 설정은 끝났습니다(방법은 맛다공 `docs/home-development-setup.md`, 배포 주소가 정해지면 콜백 주소만 더함). 이 적용 상태가 바뀌면 이 절과 상세 가이드를 함께 갱신합니다.
+2026-11-24 로그인 화면을 맛다공 UI 보드 02(02-02~02-04)에 맞춰 바꿨습니다. 로그인 화면 위쪽은 D안 가로 로고(`brand/brand-logo.png`)이고, 로그인 오류·다른 기기 확인 화면은 맛다공 세로 로고(`assets/matdagong-symbol.png`, 맛다공 투명 입체 심볼 `brand-symbol-3d.png` 복사본)를 씁니다. 관리자 화면 로그인의 오류 화면만 맛다공 로고 대신 D안 가로 로고 아래 "관리자"를 둡니다(`AdminMark`, 2026-12-18). 아래 음식 사진 `assets/login-bibimbap.jpg`는 보드 02-02에서 잘라 쓴 시안용 생성 이미지이며 출시 전에 확정 사진으로 바꿉니다. 개발용 Kakao Developers·네이버 개발자 센터 앱 등록과 키 설정은 끝났습니다(방법은 맛다공 `docs/home-development-setup.md`, 배포 주소가 정해지면 콜백 주소만 더함). 이 적용 상태가 바뀌면 이 절과 상세 가이드를 함께 갱신합니다.
 
 ## 처음 실행
 
@@ -117,14 +118,16 @@ Dockerfile도 이 JAR를 사용합니다. 로컬 화면 개발에는 Vite 서버
 - 계정·소셜 연결·서비스 이용 현황·관리자 조치·권한·OAuth 인가/동의 저장소는 Flyway 스크립트로 관리합니다.
 - 개발 OAuth client는 둘이고 모두 Authorization Code + PKCE 공개 클라이언트입니다: 맛다공 화면 `matdagong-web-dev`(redirect_uri 기본값 http://localhost:5845/auth/callback), 다공 관리자 화면 `dagong-admin-web`(http://localhost:5842/auth/callback).
 - client 설정은 `application.yml`의 `dagong.auth.matdagong-client-id`·`matdagong-redirect-uri`, `dagong.auth.admin-client-id`·`admin-redirect-uri`로 바꿀 수 있습니다. 설정한 redirect URI와 access token 수명은 서버 시작 시 개발용 client 항목에 반영됩니다.
-- **다공 관리자 로그인**(2026-12-17): 관리자 화면 client로 받은 인가 요청은 로그인 화면에 `?service=admin`을 붙여 보내고, 로그인 화면은 "관리자 화면에 들어가요 · 관리자로 등록된 계정만 들어갈 수 있어요"를 보여 줍니다(`DagongIntro`, 문구만 바뀜). 한 기기 로그인 규칙은 맛다공 client에만 걸려 관리자 화면에는 걸리지 않습니다.
+- **다공 관리자 로그인**(2026-12-17): 관리자 화면 client로 받은 인가 요청은 로그인 화면에 `?service=admin`을 붙여 보내고, 로그인 화면은 "관리자 화면에 들어가요 · 관리자로 등록된 계정만 들어갈 수 있어요"를 보여 줍니다(`DagongIntro`, 문구만 바뀜). 소셜 로그인이 실패해도 세션에 저장된 인가 요청이 관리자 화면 client의 것이면 오류 화면 주소에 `service=admin`을 이어 붙여(`SecurityConfig.loginFailureHandler`) 오류 화면도 관리자용 표시를 씁니다. 한 기기 로그인 규칙은 맛다공 client에만 걸려 관리자 화면에는 걸리지 않습니다.
   - 관리자 API(`/api/v1/admin/**`)는 `SecurityConfig.adminApiSecurityFilterChain`이 관리자 화면 client가 audience에 있고 `roles`에 `ADMIN`이 있는 토큰만 받습니다. 맛다공 앱 토큰은 관리자 API에서, 관리자 토큰은 맛다공 API에서 audience가 달라 401입니다.
-  - `GET /api/v1/admin/session`: 관리자 서버(dagong-admin)와 맛다공 서버의 관리자 API가 요청마다 묻는 로그인 확인(계정 차단·탈퇴와 관리자 권한이 지금도 있는지 DB로 확인, DB에 쓰지 않음). 사용자 관리에서 권한을 빼면 토큰이 남아 있어도 여기서 막힙니다. `GET /api/v1/admin/me`: 관리자 화면 위쪽에 보일 이름. `GET /api/v1/admin/accounts/names?ids=`: 서비스 DB에 UUID로만 남은 처리자의 이름(한 번에 100명까지).
-  - 사용자 관리(2026-12-18, `AdminAccountController`·`AdminAccountService`): `GET /api/v1/admin/accounts?ids=`(로그인 방법·가린 이메일·막힌 범위·마지막 로그인·관리자 여부), `GET /api/v1/admin/accounts/search?email=`(가입할 때 적은 이메일 일부로 맛다공 계정 찾기), `GET /api/v1/admin/accounts/{id}/actions`(조치 이력), `POST /api/v1/admin/accounts/{id}/block`(`scope` MATDAGONG·ALL, 이유 필수)·`/unblock`, `PUT`·`DELETE /api/v1/admin/accounts/{id}/admin`(관리자 권한 주기·빼기). 내 계정·관리자 계정은 막지 못하고 내 권한은 빼지 못합니다. 막기는 관리자 서버가 이곳 다음에 맛다공 서버에도 맡깁니다.
+  - 토큰 안의 `roles`는 발급할 때 값이므로, 관리자 API는 요청마다 토큰 주인이 지금도 막히지 않은 관리자인지 DB로 확인합니다(`SecurityConfig.adminTokenValidator` → `ActiveAdminValidator` → `ActiveAccountChecker.isActiveAdmin`, 2026-12-18). 사용자 관리에서 권한을 빼거나 다공 전체를 막으면, 그 관리자가 들고 있던 토큰은 만료 전이라도 모든 관리자 API(막기·권한 주기 포함)에서 바로 401입니다.
+  - `GET /api/v1/admin/session`: 관리자 서버(dagong-admin)와 맛다공 서버의 관리자 API가 요청마다 묻는 로그인 확인(DB에 쓰지 않음). 위의 토큰 확인을 통과하면 204, 아니면 401입니다. `GET /api/v1/admin/me`: 관리자 화면 위쪽에 보일 이름. `GET /api/v1/admin/accounts/names?ids=`: 서비스 DB에 UUID로만 남은 처리자의 이름(한 번에 100명까지).
+  - 사용자 관리(2026-12-18, `AdminAccountController`·`AdminAccountService`): `GET /api/v1/admin/accounts?ids=`(로그인 방법·가린 이메일·막힌 범위·막은 시각·막은 이유·마지막 로그인·관리자 여부), `GET /api/v1/admin/accounts/search?email=`(가입할 때 적은 이메일 일부로 맛다공 계정 찾기), `GET /api/v1/admin/accounts/{id}/actions`(조치 이력: 조치·범위·이유·처리자 UUID·시각), `POST /api/v1/admin/accounts/{id}/block`(`scope` MATDAGONG·ALL, 이유 필수)·`/unblock`, `PUT`·`DELETE /api/v1/admin/accounts/{id}/admin`(관리자 권한 주기·빼기). 내 계정·관리자 계정은 막지 못하고 내 권한은 빼지 못합니다. 막기는 관리자 서버가 이곳 다음에 맛다공 서버에도 맡깁니다.
 - access token 수명 기본값은 30분(`PT30M`)입니다. 브라우저 공개 클라이언트에는 refresh token을 발급하지 않으므로, 개발 PC에서만 `.env`의 `AUTH_ACCESS_TOKEN_TTL`(ISO-8601, 예: `PT8H`)로 늘립니다.
 - access token에는 client_id를 audience로, `account_roles`의 활성 권한(ADMIN, SUPER_TASTER)을 `roles` 클레임으로 넣습니다.
 - 맛다공 가입 API는 RS256 서명·issuer·audience(맛다공 client_id)를 JwtDecoder에서 검증합니다. audience가 맞지 않거나 없는 토큰은 401입니다. 오류 응답은 ProblemDetail이며 `detail`에 한국어 문구를 담습니다.
-- 차단(BLOCKED)·탈퇴 처리 중(DELETION_PENDING)·탈퇴(DELETED) 계정은 카카오·네이버 로그인, SSO 세션으로 받는 인가 코드, 토큰 발급, 맛다공 가입 API(`/api/v1/matdagong/membership`)에서 모두 거부합니다. 이미 발급된 access token은 만료 전까지 서명상 유효하므로, 이 서버의 API와 맛다공 서버의 로그인 확인(`/api/v1/matdagong/session`)이 계정 상태를 따로 확인합니다. 맛다공만 막힌 계정(`account_services` BLOCKED)도 맛다공 로그인 확인에서 막혀, 로그인 중이던 기기가 30초 안에 끊깁니다.
+- 다공 전체가 막힌 계정(`accounts.user_st` BLOCKED)은 카카오·네이버 로그인, SSO 세션으로 받는 인가 코드, 토큰 발급, 맛다공 가입 API(`/api/v1/matdagong/membership`)에서 모두 거부합니다. 이미 발급된 access token은 만료 전까지 서명상 유효하므로, 이 서버의 API와 맛다공 서버의 로그인 확인(`/api/v1/matdagong/session`)이 계정 상태를 따로 확인합니다. 맛다공만 막힌 계정(`account_services` BLOCKED)도 맛다공 로그인 확인에서 막혀, 로그인 중이던 기기가 30초 안에 끊깁니다. 다공 계정 전체 탈퇴는 아직 없습니다(쓰지 않던 탈퇴 상태·칼럼과 기간 막기 칼럼은 2026-12-18에 지웠고, 그 기능을 만들 때 설계에 맞춰 다시 넣음).
+- 만료된 인가 기록(`oauth2_authorization`, 인가 코드·access token이 모두 만료되고 한 시간이 지난 행)과 그 기록을 잃은 맛다공 기기 로그인은 매일 새벽 4시 35분에 지웁니다(`ExpiredAuthorizationCleanup`).
 - 맛다공 가입 취소(`DELETE /api/v1/matdagong/membership`, 맛다공 탈퇴의 마지막 단계)는 `account_services`의 맛다공 행을 `WITHDRAWN`으로 바꾸고, 이 계정이 맛다공 client로 받은 로그인 기록(`oauth2_authorization`)을 지웁니다. 공통 계정·소셜(카카오·네이버) 연결·다른 서비스의 로그인 기록·동의 기록은 남기며, 다시 로그인하면 맛다공 가입부터 다시 합니다.
 - 클라이언트·인가·동의 저장소는 PostgreSQL을 사용합니다. 개발용 RSA 서명 키는 사용자 홈의 PKCS12 파일에서 읽으므로 재시작 뒤에도 같은 키로 토큰을 검증할 수 있습니다.
 - 운영 배포에서는 `AUTH_KEYSTORE_PATH`와 `AUTH_KEYSTORE_PASSWORD`를 운영 비밀 관리 체계에 맞게 설정해야 합니다.
@@ -149,16 +152,21 @@ DB_PASSWORD=<Neon에서 받은 앱 계정 비밀번호>
 
 각 PC의 비밀 값은 해당 PC에서 직접 설정합니다. 회사 PC의 `.env`나 Neon 자격 증명 다운로드 파일을 Git에 추가하거나 채팅에 붙여 넣지 않습니다. PC마다 DB 계정을 따로 만들지 않습니다(테이블 소유자가 달라지면 Flyway 마이그레이션이 실패). `.env` 작성 방법은 위 통합 안내를 참고합니다.
 
-기존 원격 DB에 연결하면 Flyway가 적용을 마친 버전은 건너뜁니다. 2026-12-16 운영 전에 그동안의 마이그레이션을 최초 구조 하나(`V1__initial_auth_schema.sql`)로 합쳐 버전 번호를 1부터 다시 시작했습니다. 이후 작은 변경은 `V1_1`, `V1_2`…, 큰 변경은 `V2`로 올리며, 데이터를 보존하는 새 파일로 추가합니다. Neon 연결 문자열은 TLS를 요구하며, 개발용 테스트 데이터만 저장합니다.
+기존 원격 DB에 연결하면 Flyway가 적용을 마친 버전은 건너뜁니다. 2026-12-16 운영 전에 그동안의 마이그레이션을 최초 구조 하나(`V1__initial_auth_schema.sql`)로 합쳐 버전 번호를 1부터 다시 시작했습니다. 새 파일 번호 규칙은 맛다공 [코딩 스타일](https://github.com/DanielKim84/matdagong/blob/main/docs/coding-style.md#5-java-backend)의 "Flyway" 한 곳에 있고, 어느 변경이 어느 파일인지는 여기에만 번호로 적습니다.
+
+- `V1_1`: 계정 조치 이력(`account_admin_actions`)에 관리자 권한 주기·빼기(GRANT_ADMIN·REVOKE_ADMIN)를 더함(2026-12-18).
+- `V1_2`: 쓰지 않던 탈퇴 상태·칼럼(`del_req_dt`·`del_dt`, DELETION_PENDING·DELETED)과 기간 막기 칼럼(`block_end_dt`), 쓰지 않던 조치 값을 지우고, 처리한 관리자 `admin_id`를 UUID로 바꿈(2026-12-18). 지우기 전에 값이 남아 있으면 한국어 오류로 멈춰 데이터가 지워지지 않습니다.
+
+Neon 연결 문자열은 TLS를 요구하며, 개발용 테스트 데이터만 저장합니다.
 
 ## 계정 데이터
 
-- `accounts`: 공통 사용자 UUID, 선택 이메일, 계정 상태, 로그인·탈퇴·차단 시각을 보관합니다. 이메일 없이 소셜 계정을 만들 수 있습니다.
+- `accounts`: 공통 사용자 UUID, 선택 이메일, 계정 상태(ACTIVE·BLOCKED), 마지막 로그인 시각, 다공 전체를 막은 시각·이유를 보관합니다. 이메일 없이 소셜 계정을 만들 수 있습니다.
 - `social_identities`: 제공자와 제공자 사용자 ID를 연결합니다. 같은 제공자 계정은 한 계정에만 연결되며, 다른 제공자는 별도 계정으로 가입할 수 있습니다.
-- `account_admin_actions`: 관리자 막기·풀기(맛다공만이면 `svc_cd` MATDAGONG, 다공 전체면 NULL)와 관리자 권한 주기·빼기(`V1_1`), 탈퇴 처리 이력입니다. 다공 관리자 "사용자 관리"가 씁니다. 맛다공 안의 처리(사진 가리기·신고 처리 등) 기록은 맛다공 DB에 남습니다.
-- `account_services`: 계정의 맛다공·여다공별 가입 상태, 탈퇴 상태, 마지막 이용 시각을 기록합니다. 현재는 맛다공 가입과 최근 이용 시각만 기록하며, 여다공 가입과 관리자용 서비스별 이용 현황 조회는 이후에 연결합니다.
+- `account_admin_actions`: 관리자 막기·풀기(맛다공만이면 `svc_cd` MATDAGONG, 다공 전체면 NULL)와 관리자 권한 주기·빼기 이력입니다. 처리한 관리자는 `admin_id`(계정 UUID)로 남습니다. 다공 관리자 "사용자 관리"가 씁니다. 맛다공 안의 처리(사진 가리기·신고 처리 등) 기록은 맛다공 DB에 남습니다.
+- `account_services`: 계정의 맛다공·여다공별 가입·탈퇴(WITHDRAWN)·막힘(BLOCKED, 다공 관리자 "맛다공만 막기") 상태와 마지막 이용 시각을 기록합니다. 다공 관리자 "사용자 관리"가 막힌 범위를 이 표에서 읽습니다. 지금은 맛다공만 기록하며, 여다공 가입은 이후에 연결합니다.
 - `account_roles`: 관리자(ADMIN)·슈퍼 맛객(SUPER_TASTER) 권한과 부여·회수 이력을 보관합니다. 토큰 발급 시 활성 권한을 읽으며, ADMIN이 있어야 다공 관리자에 들어갈 수 있습니다. 권한은 다공 관리자 "사용자 관리"에서 주고 뺍니다(처음 관리자 한 명만 DB에 직접 넣음).
-- `oauth2_registered_client`, `oauth2_authorization`, `oauth2_authorization_consent`: 서비스 클라이언트, 발급된 인가·토큰 상태, 사용자 동의를 저장해 서버 재시작 뒤에도 SSO 상태를 유지합니다.
+- `oauth2_registered_client`, `oauth2_authorization`, `oauth2_authorization_consent`: 서비스 클라이언트, 발급된 인가·토큰 상태, 사용자 동의를 저장해 서버 재시작 뒤에도 SSO 상태를 유지합니다. 만료된 인가 기록은 매일 새벽 지웁니다.
 - 향후 본인 확인을 위해 전화번호와 CI 해시 필드를 비워 두었습니다. 본인 확인 연동이나 CI 값 저장은 현재 활성화되지 않았습니다. CI 원문은 저장하지 않습니다.
 
 이메일은 선택 연락처이며 로그인 식별자가 아니므로, 같은 이메일을 가진 소셜 계정도 별도 계정으로 만들 수 있습니다. 한 공통 계정이 두 서비스 모두에 가입하면 `account_services`에 서비스별 행이 각각 생깁니다. 테이블·칼럼 설명은 PostgreSQL `COMMENT` 메타데이터에 기록됩니다.

@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * 관리자 화면 "사용자 관리"의 공통 계정 조회·막기·풀기·관리자 권한 주기·빼기입니다. 한 일은 account_admin_actions에 남깁니다.
+ * 다공 관리자 화면이 쓰는 공통 계정 조회·조치입니다: 관리자 이름·처리자 이름, "사용자 관리"의 계정 정보·이메일로 찾기·조치 이력,
+ * 막기·풀기·관리자 권한 주기·빼기. 조치는 account_admin_actions에 남깁니다. 부르는 사람이 지금도 관리자인지는 토큰 확인
+ * (SecurityConfig.adminTokenValidator)이 요청마다 DB로 먼저 봅니다.
  *
  * <p>맛다공만 막으면 account_services(MATDAGONG)를, 다공 전체를 막으면 accounts를 BLOCKED로 둡니다. 로그인 중인 기기는 서비스
  * 서버가 요청마다 묻는 로그인 확인(/api/v1/matdagong/session, 30초 기억)에서 끊깁니다. 자기 계정과 관리자 계정은 막지 않고,
@@ -41,7 +43,8 @@ public class AdminAccountService {
     }
 
     /**
-     * 사용자 관리 목록·상세에 보일 공통 계정 정보입니다.
+     * 사용자 관리 목록·상세에 보일 공통 계정 정보입니다. 막은 이유(blockReason)·마지막 로그인(lastLoginAt)도 상세에 보여 줍니다
+     * (2026-12-18 사용자 결정, 관리자 화면 UsersView).
      *
      * @param maskedEmail 가입할 때 적은 이메일을 가린 값("ho***@kakao.com"), 적지 않았으면 null
      * @param blockScope 막혀 있으면 범위(전체가 막혔으면 ALL), 아니면 null
@@ -56,9 +59,40 @@ public class AdminAccountService {
             OffsetDateTime lastLoginAt,
             boolean isAdmin) {}
 
-    /** 계정 조치 이력 한 줄입니다(svcCd가 null이면 다공 전체). */
-    public record AccountAction(
-            String actionCd, String svcCd, String reason, String adminId, OffsetDateTime actionAt) {}
+    /**
+     * 계정 조치 이력 한 줄입니다(svcCd가 null이면 다공 전체). svcCd·reason은 관리자 화면 상세가 막은 범위·이유로 보여 줍니다
+     * (2026-12-18 사용자 결정).
+     */
+    public record AccountAction(String actionCd, String svcCd, String reason, UUID adminId, OffsetDateTime actionAt) {}
+
+    /** 관리자 화면 위쪽에 보일 이름입니다. 공통 계정 이름(소셜 별명)이 없으면 name은 null입니다. */
+    public record AdminProfile(UUID accountId, String name) {}
+
+    @Transactional(readOnly = true)
+    public AdminProfile adminProfile(UUID accountId) {
+        // 이름이 NULL인 행도 있으므로 stream().findFirst()(NULL이면 NPE)를 쓰지 않습니다.
+        List<String> names =
+                jdbc.queryForList("SELECT user_nm FROM accounts WHERE user_id = ?", String.class, accountId);
+        return new AdminProfile(accountId, names.isEmpty() ? null : names.get(0));
+    }
+
+    /**
+     * 계정 UUID별 공통 계정 이름입니다. 각 서비스 DB는 처리한 관리자를 계정 UUID로만 남기므로 "처리 끝" 목록에 보일 이름을 여기서
+     * 읽습니다. 이름이 없거나 없는 계정은 빠집니다.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> names(List<UUID> ids) {
+        requireFewIds(ids);
+        Map<UUID, String> names = new LinkedHashMap<>();
+        if (ids.isEmpty()) return names;
+        jdbc.query(
+                "SELECT user_id, user_nm FROM accounts WHERE user_id = ANY(?::uuid[]) AND user_nm IS NOT NULL",
+                rs -> {
+                    names.put(rs.getObject("user_id", UUID.class), rs.getString("user_nm"));
+                },
+                (Object) ids.toArray(UUID[]::new));
+        return names;
+    }
 
     @Transactional(readOnly = true)
     public List<AccountInfo> accounts(List<UUID> ids) {
@@ -142,7 +176,7 @@ public class AdminAccountService {
                         rs.getString("action_cd"),
                         rs.getString("svc_cd"),
                         rs.getString("rsn"),
-                        rs.getString("admin_id"),
+                        rs.getObject("admin_id", UUID.class),
                         rs.getObject("action_dt", OffsetDateTime.class)),
                 accountId);
     }
@@ -171,8 +205,6 @@ public class AdminAccountService {
                     """,
                     accountId);
             if (changed == 0 && !hasMatdagongRow(accountId)) throw conflict("맛다공에 가입한 계정만 막을 수 있어요.");
-            // 목록의 "막은 계정" 순서를 위해 계정 수정 시각도 바꿉니다.
-            if (changed > 0) jdbc.update("UPDATE accounts SET upd_dt = now() WHERE user_id = ?", accountId);
         }
         // 이미 막혀 있으면(두 번 누름) 이력을 다시 남기지 않습니다.
         if (changed > 0) record(accountId, adminId, "BLOCK", scope == BlockScope.ALL ? null : MATDAGONG, memo);
@@ -183,8 +215,7 @@ public class AdminAccountService {
         requireAccount(accountId);
         int all = jdbc.update(
                 """
-                UPDATE accounts SET user_st = 'ACTIVE', block_dt = NULL, block_end_dt = NULL, block_rsn = NULL,
-                       upd_dt = now()
+                UPDATE accounts SET user_st = 'ACTIVE', block_dt = NULL, block_rsn = NULL, upd_dt = now()
                 WHERE user_id = ? AND user_st = 'BLOCKED'
                 """,
                 accountId);
@@ -203,7 +234,7 @@ public class AdminAccountService {
                 "SELECT EXISTS (SELECT 1 FROM accounts WHERE user_id = ? AND user_st = 'ACTIVE')",
                 Boolean.class,
                 accountId);
-        if (!Boolean.TRUE.equals(isActive)) throw conflict("막혔거나 탈퇴한 계정에는 관리자 권한을 줄 수 없어요.");
+        if (!Boolean.TRUE.equals(isActive)) throw conflict("막힌 계정에는 관리자 권한을 줄 수 없어요.");
         if (isAdmin(accountId)) return;
         jdbc.update(
                 """
@@ -238,7 +269,7 @@ public class AdminAccountService {
         return local.substring(0, keep) + "***" + email.substring(at);
     }
 
-    static void requireFewIds(List<UUID> ids) {
+    private static void requireFewIds(List<UUID> ids) {
         if (ids.size() > MAX_IDS) throw badRequest("한 번에 %d명까지 물을 수 있어요.".formatted(MAX_IDS));
     }
 
@@ -273,7 +304,7 @@ public class AdminAccountService {
                 """,
                 UUID.randomUUID(),
                 accountId,
-                adminId.toString(),
+                adminId,
                 actionCd,
                 reason,
                 svcCd);

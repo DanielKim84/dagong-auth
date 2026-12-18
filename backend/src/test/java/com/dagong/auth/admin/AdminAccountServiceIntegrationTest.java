@@ -129,6 +129,19 @@ class AdminAccountServiceIntegrationTest {
     }
 
     @Test
+    void 조치_이력의_처리자는_UUID로_남고_이름으로_바꿔_읽는다() {
+        database.jdbc().update("UPDATE accounts SET user_nm = '운영자' WHERE user_id = ?", ADMIN);
+        database.jdbc().update("UPDATE accounts SET user_nm = NULL WHERE user_id = ?", OTHER);
+        service.block(ADMIN, TASTER, BlockScope.ALL, "불법 사진");
+
+        assertThat(service.actions(TASTER).get(0).adminId()).isEqualTo(ADMIN);
+        // 이름이 없는 계정과 없는 계정은 빠집니다.
+        assertThat(service.names(List.of(ADMIN, OTHER, UUID.randomUUID()))).containsOnlyKeys(ADMIN);
+        assertThat(service.adminProfile(ADMIN).name()).isEqualTo("운영자");
+        assertThat(service.adminProfile(OTHER).name()).isNull();
+    }
+
+    @Test
     void 이메일은_가려서_보이고_이메일_일부로_찾는다() {
         assertThat(service.accounts(List.of(TASTER)).get(0).maskedEmail()).isEqualTo("ho***@kakao.com");
         assertThat(service.accounts(List.of(OTHER)).get(0).maskedEmail()).isNull();
