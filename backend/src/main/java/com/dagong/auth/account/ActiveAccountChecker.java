@@ -27,6 +27,53 @@ public class ActiveAccountChecker {
         return Boolean.TRUE.equals(active);
     }
 
+    /**
+     * 계정이 이용 가능하고 그 서비스에서 막히지 않았는지입니다(account_services가 BLOCKED면 false). 관리자가 "맛다공만 막기"를 하면
+     * 로그인 중인 기기도 서비스 서버의 로그인 확인에서 끊기게 합니다.
+     */
+    public boolean isActiveIn(String accountId, String serviceCode) {
+        UUID id = parse(accountId);
+        if (id == null) return false;
+        Boolean active = jdbc.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM accounts a
+                    WHERE a.user_id = ? AND a.user_st = ?
+                      AND NOT EXISTS (SELECT 1 FROM account_services s
+                                      WHERE s.user_id = a.user_id AND s.svc_cd = ? AND s.svc_st = 'BLOCKED'))
+                """,
+                Boolean.class,
+                id,
+                AccountStatus.ACTIVE.name(),
+                serviceCode);
+        return Boolean.TRUE.equals(active);
+    }
+
+    /** 계정이 이용 가능하고 관리자 권한(account_roles ADMIN)이 아직 있는지입니다. 권한을 빼면 관리자 화면도 곧 막힙니다. */
+    public boolean isActiveAdmin(String accountId) {
+        UUID id = parse(accountId);
+        if (id == null) return false;
+        Boolean active = jdbc.queryForObject(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM accounts a
+                    JOIN account_roles r ON r.user_id = a.user_id AND r.role_cd = 'ADMIN' AND r.role_st = 'ACTIVE'
+                    WHERE a.user_id = ? AND a.user_st = ?)
+                """,
+                Boolean.class,
+                id,
+                AccountStatus.ACTIVE.name());
+        return Boolean.TRUE.equals(active);
+    }
+
+    private static UUID parse(String accountId) {
+        try {
+            return UUID.fromString(accountId);
+        } catch (IllegalArgumentException | NullPointerException exception) {
+            return null;
+        }
+    }
+
     /** 계정 UUID가 아닌 이름은 이용 가능한 계정으로 보지 않습니다. */
     public boolean isActive(String accountId) {
         try {
