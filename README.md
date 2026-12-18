@@ -27,7 +27,7 @@ dagong-auth/
 │     │  └─ resources/
 │     │     ├─ application.yml
 │     │     └─ db/migration/
-│     └─ test/            내장 PostgreSQL로 Flyway 스키마와 토큰 발급 규칙 검증
+│     └─ test/            Flyway 스키마와 토큰 발급 규칙 검증(루트 `.env`가 있으면 Neon 테스트 DB `dagong_auth_test`, 없으면 내장 PostgreSQL)
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ main.tsx       React 시작
@@ -37,7 +37,7 @@ dagong-auth/
 │  │  └─ styles/login.css
 │  ├─ public/assets/
 │  │  ├─ brand/        다공 공통 브랜드 D: 로고·심볼·아이콘·가이드
-│  │  └─ matdagong-*   현재 로그인 화면에서 사용하는 맛다공 이미지
+│  │  └─ matdagong-symbol.png, login-bibimbap.jpg   로그인 화면에서 쓰는 맛다공 세로 로고와 음식 사진
 │  └─ package.json
 ├─ .run/               공유 IntelliJ 실행 구성
 ├─ build.gradle        루트 집계
