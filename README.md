@@ -122,7 +122,7 @@ Dockerfile도 이 JAR를 사용합니다. 로컬 화면 개발에는 Vite 서버
   - 관리자 API(`/api/v1/admin/**`)는 `SecurityConfig.adminApiSecurityFilterChain`이 관리자 화면 client가 audience에 있고 `roles`에 `ADMIN`이 있는 토큰만 받습니다. 맛다공 앱 토큰은 관리자 API에서, 관리자 토큰은 맛다공 API에서 audience가 달라 401입니다.
   - 토큰 안의 `roles`는 발급할 때 값이므로, 관리자 API는 요청마다 토큰 주인이 지금도 막히지 않은 관리자인지 DB로 확인합니다(`SecurityConfig.adminTokenValidator` → `ActiveAdminValidator` → `ActiveAccountChecker.isActiveAdmin`, 2026-12-18). 사용자 관리에서 권한을 빼거나 다공 전체를 막으면, 그 관리자가 들고 있던 토큰은 만료 전이라도 모든 관리자 API(막기·권한 주기 포함)에서 바로 401입니다.
   - `GET /api/v1/admin/session`: 관리자 서버(dagong-admin)와 맛다공 서버의 관리자 API가 요청마다 묻는 로그인 확인(DB에 쓰지 않음). 위의 토큰 확인을 통과하면 204, 아니면 401입니다. `GET /api/v1/admin/me`: 관리자 화면 위쪽에 보일 이름. `GET /api/v1/admin/accounts/names?ids=`: 서비스 DB에 UUID로만 남은 처리자의 이름(한 번에 100명까지).
-  - 사용자 관리(2026-12-18, `AdminAccountController`·`AdminAccountService`): `GET /api/v1/admin/accounts?ids=`(로그인 방법·가린 이메일·막힌 범위·막은 시각·막은 이유·마지막 로그인·관리자 여부), `GET /api/v1/admin/accounts/search?email=`(가입할 때 적은 이메일 일부로 맛다공 계정 찾기), `GET /api/v1/admin/accounts/{id}/actions`(조치 이력: 조치·범위·이유·처리자 UUID·시각), `POST /api/v1/admin/accounts/{id}/block`(`scope` MATDAGONG·ALL, 이유 필수)·`/unblock`, `PUT`·`DELETE /api/v1/admin/accounts/{id}/admin`(관리자 권한 주기·빼기). 내 계정·관리자 계정은 막지 못하고 내 권한은 빼지 못합니다. 막기는 관리자 서버가 이곳 다음에 맛다공 서버에도 맡깁니다.
+  - 사용자 관리(2026-12-18, `AdminAccountController`·`AdminAccountService`): `GET /api/v1/admin/accounts?ids=`(로그인 방법·가린 이메일·막힌 범위·막은 시각·막은 이유·마지막 로그인·관리자 여부), `GET /api/v1/admin/accounts/search?email=`(가입할 때 적은 이메일 일부로 맛다공 계정 찾기), `GET /api/v1/admin/accounts/{id}/actions?codes=GRANT_ADMIN,REVOKE_ADMIN&cursor=`(조치 이력: 고른 종류만 서버가 걸러 최근 순서로 20줄씩 `{ items: [{ actionCd, adminId, actionAt }], nextCursor }`로 줌. `cursor`는 앞 묶음의 `nextCursor`(조치 시각·조치 ID, 첫 묶음은 비움)이고 `nextCursor`가 null이면 끝. `codes`가 없거나 틀렸거나 위치가 틀리면 400. 관리자 화면 처리 내역은 관리자 권한 주기·빼기만 받음, 2026-12-22), `POST /api/v1/admin/accounts/{id}/block`(`scope` MATDAGONG·ALL, 이유 필수)·`/unblock`, `PUT`·`DELETE /api/v1/admin/accounts/{id}/admin`(관리자 권한 주기·빼기). 내 계정·관리자 계정은 막지 못하고 내 권한은 빼지 못합니다. 막기는 관리자 서버가 이곳 다음에 맛다공 서버에도 맡깁니다.
 - access token 수명 기본값은 30분(`PT30M`)입니다. 브라우저 공개 클라이언트에는 refresh token을 발급하지 않으므로, 개발 PC에서만 `.env`의 `AUTH_ACCESS_TOKEN_TTL`(ISO-8601, 예: `PT8H`)로 늘립니다.
 - access token에는 client_id를 audience로, `account_roles`의 활성 권한(ADMIN, SUPER_TASTER)을 `roles` 클레임으로 넣습니다.
 - 맛다공 가입 API는 RS256 서명·issuer·audience(맛다공 client_id)를 JwtDecoder에서 검증합니다. audience가 맞지 않거나 없는 토큰은 401입니다. 오류 응답은 ProblemDetail이며 `detail`에 한국어 문구를 담습니다.
@@ -156,6 +156,7 @@ DB_PASSWORD=<Neon에서 받은 앱 계정 비밀번호>
 
 - `V1_1`: 계정 조치 이력(`account_admin_actions`)에 관리자 권한 주기·빼기(GRANT_ADMIN·REVOKE_ADMIN)를 더함(2026-12-18).
 - `V1_2`: 쓰지 않던 탈퇴 상태·칼럼(`del_req_dt`·`del_dt`, DELETION_PENDING·DELETED)과 기간 막기 칼럼(`block_end_dt`), 쓰지 않던 조치 값을 지우고, 처리한 관리자 `admin_id`를 UUID로 바꿈(2026-12-18). 지우기 전에 값이 남아 있으면 한국어 오류로 멈춰 데이터가 지워지지 않습니다.
+- `V1_3`: 계정 조치 이력을 (조치 시각, 조치 ID) 순서로 나눠 읽도록 색인을 `idx_account_admin_actions_user_dt_id`(`user_id, action_dt DESC, action_id DESC`)로 바꿈(2026-12-22).
 
 Neon 연결 문자열은 TLS를 요구하며, 개발용 테스트 데이터만 저장합니다.
 

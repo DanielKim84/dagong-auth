@@ -1,7 +1,8 @@
 package com.dagong.auth.admin;
 
-import com.dagong.auth.admin.AdminAccountService.AccountAction;
 import com.dagong.auth.admin.AdminAccountService.AccountInfo;
+import com.dagong.auth.admin.AdminAccountService.ActionCode;
+import com.dagong.auth.admin.AdminAccountService.ActionPage;
 import com.dagong.auth.admin.AdminAccountService.BlockScope;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -50,9 +51,16 @@ public class AdminAccountController {
         return accounts.searchByEmail(email);
     }
 
+    /**
+     * 계정 조치 이력을 최근 순서로 20줄씩 나눠 줍니다. codes는 보일 조치 종류(예: GRANT_ADMIN,REVOKE_ADMIN)이고, cursor는 앞 묶음의
+     * nextCursor입니다(첫 묶음은 비움).
+     */
     @GetMapping("/api/v1/admin/accounts/{accountId}/actions")
-    public List<AccountAction> actions(@PathVariable UUID accountId) {
-        return accounts.actions(accountId);
+    public ActionPage actions(
+            @PathVariable UUID accountId,
+            @RequestParam List<ActionCode> codes,
+            @RequestParam(required = false) String cursor) {
+        return accounts.actions(accountId, codes, cursor);
     }
 
     public record BlockRequest(@NotNull(message = "막을 범위를 골라 주세요.") BlockScope scope, String reason) {}
