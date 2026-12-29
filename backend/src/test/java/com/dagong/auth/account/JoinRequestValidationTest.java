@@ -31,7 +31,7 @@ class JoinRequestValidationTest {
 
     @Test
     void 공백을_지우고_빈_이메일은_null로_본다() {
-        JoinRequest request = new JoinRequest("  맛객  ", "   ");
+        JoinRequest request = new JoinRequest("  맛객  ", "   ", true);
 
         assertThat(request.displayName()).isEqualTo("맛객");
         assertThat(request.email()).isNull();
@@ -40,19 +40,27 @@ class JoinRequestValidationTest {
 
     @Test
     void 닉네임은_공백을_지운_뒤_1에서_80자다() {
-        assertThat(messages(new JoinRequest(null, null))).containsExactly(MembershipModels.DISPLAY_NAME_MESSAGE);
-        assertThat(messages(new JoinRequest("   ", null))).containsExactly(MembershipModels.DISPLAY_NAME_MESSAGE);
-        assertThat(messages(new JoinRequest(" " + "가".repeat(80) + " ", null))).isEmpty();
-        assertThat(messages(new JoinRequest("가".repeat(81), null)))
+        assertThat(messages(new JoinRequest(null, null, true))).containsExactly(MembershipModels.DISPLAY_NAME_MESSAGE);
+        assertThat(messages(new JoinRequest("   ", null, true))).containsExactly(MembershipModels.DISPLAY_NAME_MESSAGE);
+        assertThat(messages(new JoinRequest(" " + "가".repeat(80) + " ", null, true)))
+                .isEmpty();
+        assertThat(messages(new JoinRequest("가".repeat(81), null, true)))
                 .containsExactly(MembershipModels.DISPLAY_NAME_MESSAGE);
     }
 
     @Test
     void 이메일은_형식과_320자를_검사한다() {
-        assertThat(messages(new JoinRequest("맛객", " taster@example.com "))).isEmpty();
-        assertThat(messages(new JoinRequest("맛객", "taster@example"))).containsExactly(MembershipModels.EMAIL_MESSAGE);
-        assertThat(messages(new JoinRequest("맛객", "a@" + "b".repeat(320) + ".com")))
+        assertThat(messages(new JoinRequest("맛객", " taster@example.com ", true)))
+                .isEmpty();
+        assertThat(messages(new JoinRequest("맛객", "taster@example", true)))
                 .containsExactly(MembershipModels.EMAIL_MESSAGE);
+        assertThat(messages(new JoinRequest("맛객", "a@" + "b".repeat(320) + ".com", true)))
+                .containsExactly(MembershipModels.EMAIL_MESSAGE);
+    }
+
+    @Test
+    void 필수_동의를_하지_않으면_가입을_받지_않는다() {
+        assertThat(messages(new JoinRequest("맛객", null, false))).containsExactly(MembershipModels.AGREED_MESSAGE);
     }
 
     private static Set<String> messages(JoinRequest request) {

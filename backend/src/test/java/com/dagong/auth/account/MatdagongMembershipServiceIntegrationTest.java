@@ -48,14 +48,21 @@ class MatdagongMembershipServiceIntegrationTest {
         MembershipStatus before = service.status(ACCOUNT);
         assertThat(before.registered()).isFalse();
 
-        service.join(ACCOUNT, new JoinRequest("  새맛객 ", " taster@example.com "));
+        service.join(ACCOUNT, new JoinRequest("  새맛객 ", " taster@example.com ", true));
         // 중복 제출도 성공으로 봅니다(예외 없음).
-        service.join(ACCOUNT, new JoinRequest("새맛객", null));
+        service.join(ACCOUNT, new JoinRequest("새맛객", null, true));
 
         MembershipStatus after = service.status(ACCOUNT);
         assertThat(after.displayName()).isEqualTo("새맛객");
         assertThat(after.email()).isNull();
         assertThat(after.registered()).isTrue();
+        // 가입한 시각을 필수 동의 시각으로 함께 남깁니다.
+        assertThat(database.jdbc()
+                        .queryForObject(
+                                "SELECT terms_agree_dt IS NOT NULL FROM account_services WHERE user_id = ?",
+                                Boolean.class,
+                                ACCOUNT))
+                .isTrue();
     }
 
     @Test
@@ -96,14 +103,14 @@ class MatdagongMembershipServiceIntegrationTest {
     void 탈퇴한_서비스는_다시_가입할_수_있다() {
         insertService(ACCOUNT, ServiceStatus.WITHDRAWN);
 
-        service.join(ACCOUNT, new JoinRequest("돌아온맛객", null));
+        service.join(ACCOUNT, new JoinRequest("돌아온맛객", null, true));
 
         assertThat(service.status(ACCOUNT).registered()).isTrue();
     }
 
     @Test
     void 가입을_취소하면_미가입으로_보이고_공통_계정은_남으며_다시_가입할_수_있다() {
-        service.join(ACCOUNT, new JoinRequest("떠날맛객", null));
+        service.join(ACCOUNT, new JoinRequest("떠날맛객", null, true));
 
         service.cancel(ACCOUNT);
         // 이미 취소한 뒤 다시 요청해도 성공으로 봅니다.
@@ -122,7 +129,7 @@ class MatdagongMembershipServiceIntegrationTest {
                         .queryForObject("SELECT user_st FROM accounts WHERE user_id = ?", String.class, ACCOUNT))
                 .isEqualTo(AccountStatus.ACTIVE.name());
 
-        service.join(ACCOUNT, new JoinRequest("돌아온맛객", null));
+        service.join(ACCOUNT, new JoinRequest("돌아온맛객", null, true));
         assertThat(service.status(ACCOUNT).registered()).isTrue();
     }
 
@@ -136,7 +143,7 @@ class MatdagongMembershipServiceIntegrationTest {
         insertAuthorization("auth-mine", "client-matdagong", ACCOUNT);
         insertAuthorization("auth-other-service", "client-other", ACCOUNT);
         insertAuthorization("auth-other-account", "client-matdagong", BLOCKED_ACCOUNT);
-        service.join(ACCOUNT, new JoinRequest("떠날맛객", null));
+        service.join(ACCOUNT, new JoinRequest("떠날맛객", null, true));
 
         service.cancel(ACCOUNT);
 
@@ -163,7 +170,7 @@ class MatdagongMembershipServiceIntegrationTest {
         insertService(ACCOUNT, ServiceStatus.BLOCKED);
 
         assertForbidden(() -> service.status(ACCOUNT), "맛다공 이용이 제한된 계정입니다.");
-        assertForbidden(() -> service.join(ACCOUNT, new JoinRequest("바뀐이름", null)), "맛다공 이용이 제한된 계정입니다.");
+        assertForbidden(() -> service.join(ACCOUNT, new JoinRequest("바뀐이름", null, true)), "맛다공 이용이 제한된 계정입니다.");
         assertThat(database.jdbc()
                         .queryForObject("SELECT user_nm FROM accounts WHERE user_id = ?", String.class, ACCOUNT))
                 .isEqualTo("맛객");
@@ -172,7 +179,7 @@ class MatdagongMembershipServiceIntegrationTest {
     @Test
     void 계정_전체가_차단되면_403이다() {
         assertForbidden(() -> service.status(BLOCKED_ACCOUNT), "이용이 제한된 계정입니다.");
-        assertForbidden(() -> service.join(BLOCKED_ACCOUNT, new JoinRequest("맛객", null)), "이용이 제한된 계정입니다.");
+        assertForbidden(() -> service.join(BLOCKED_ACCOUNT, new JoinRequest("맛객", null, true)), "이용이 제한된 계정입니다.");
     }
 
     @Test

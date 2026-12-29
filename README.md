@@ -128,6 +128,7 @@ Dockerfile도 이 JAR를 사용합니다. 로컬 화면 개발에는 Vite 서버
 - 맛다공 가입 API는 RS256 서명·issuer·audience(맛다공 client_id)를 JwtDecoder에서 검증합니다. audience가 맞지 않거나 없는 토큰은 401입니다. 오류 응답은 ProblemDetail이며 `detail`에 한국어 문구를 담습니다.
 - 다공 전체가 막힌 계정(`accounts.user_st` BLOCKED)은 카카오·네이버 로그인, SSO 세션으로 받는 인가 코드, 토큰 발급, 맛다공 가입 API(`/api/v1/matdagong/membership`)에서 모두 거부합니다. 이미 발급된 access token은 만료 전까지 서명상 유효하므로, 이 서버의 API와 맛다공 서버의 로그인 확인(`/api/v1/matdagong/session`)이 계정 상태를 따로 확인합니다. 맛다공만 막힌 계정(`account_services` BLOCKED)도 맛다공 로그인 확인에서 막혀, 로그인 중이던 기기가 30초 안에 끊깁니다. 다공 계정 전체 탈퇴는 아직 없습니다(쓰지 않던 탈퇴 상태·칼럼과 기간 막기 칼럼은 2026-12-18에 지웠고, 그 기능을 만들 때 설계에 맞춰 다시 넣음).
 - 만료된 인가 기록(`oauth2_authorization`, 인가 코드·access token이 모두 만료되고 한 시간이 지난 행)과 그 기록을 잃은 맛다공 기기 로그인은 매일 새벽 4시 35분에 지웁니다(`ExpiredAuthorizationCleanup`).
+- 맛다공 가입(`POST /api/v1/matdagong/membership`)은 `agreed: true`(만 14세 이상 확인 · 이용약관 · 개인정보 처리방침 동의, 맛다공 가입 1단계의 필수 동의 세 줄)가 없으면 400으로 거부하고, 동의한 때를 `account_services.terms_agree_dt`에 남깁니다(`V1_4`, 2026-12-29). 다시 가입하면 그때로 바뀝니다.
 - 맛다공 가입 취소(`DELETE /api/v1/matdagong/membership`, 맛다공 탈퇴의 마지막 단계)는 `account_services`의 맛다공 행을 `WITHDRAWN`으로 바꾸고, 이 계정이 맛다공 client로 받은 로그인 기록(`oauth2_authorization`)을 지웁니다. 공통 계정·소셜(카카오·네이버) 연결·다른 서비스의 로그인 기록·동의 기록은 남기며, 다시 로그인하면 맛다공 가입부터 다시 합니다.
 - 클라이언트·인가·동의 저장소는 PostgreSQL을 사용합니다. 개발용 RSA 서명 키는 사용자 홈의 PKCS12 파일에서 읽으므로 재시작 뒤에도 같은 키로 토큰을 검증할 수 있습니다.
 - 운영 배포에서는 `AUTH_KEYSTORE_PATH`와 `AUTH_KEYSTORE_PASSWORD`를 운영 비밀 관리 체계에 맞게 설정해야 합니다.

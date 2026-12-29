@@ -99,7 +99,10 @@ public class MatdagongMembershipService {
     /** 가입 상태를 만들 때 읽는 계정 이름·이메일과 맛다공 서비스 상태(가입 이력이 없으면 null)입니다. */
     private record AccountRow(String displayName, String email, ServiceStatus status) {}
 
-    /** 신규 사용자의 선택 입력을 저장하고 맛다공 서비스 가입을 완료합니다. 이미 가입된 경우도 성공으로 봅니다. */
+    /**
+     * 신규 사용자의 입력을 저장하고 맛다공 서비스 가입을 완료합니다. 이미 가입된 경우도 성공으로 봅니다. 필수 동의는 요청 검사
+     * (JoinRequest.agreed)를 통과해야 여기 오므로, 가입·재가입하는 시각을 동의 시각(terms_agree_dt)으로 함께 남깁니다.
+     */
     @Transactional
     public void join(UUID accountId, JoinRequest request) {
         requireActiveAccount(accountId);
@@ -110,10 +113,10 @@ public class MatdagongMembershipService {
                 accountId);
         int updated = jdbc.update(
                 """
-                INSERT INTO account_services (membership_id, user_id, svc_cd, svc_st, join_dt)
-                VALUES (?, ?, ?, 'ACTIVE', now())
+                INSERT INTO account_services (membership_id, user_id, svc_cd, svc_st, join_dt, terms_agree_dt)
+                VALUES (?, ?, ?, 'ACTIVE', now(), now())
                 ON CONFLICT (user_id, svc_cd) DO UPDATE
-                SET svc_st = 'ACTIVE', join_dt = now(),
+                SET svc_st = 'ACTIVE', join_dt = now(), terms_agree_dt = now(),
                     del_req_dt = NULL, del_dt = NULL
                 WHERE account_services.svc_st IN ('WITHDRAWAL_PENDING', 'WITHDRAWN')
                 """,
